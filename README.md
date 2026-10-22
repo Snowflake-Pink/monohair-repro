@@ -43,7 +43,7 @@ git clone --recursive https://github.com/Snowflake-Pink/monohair-repro.git
 
 ## 数据与权重（Hugging Face，私有）
 
-全部放在 [`PincoLi/monohair-repro`](https://huggingface.co/PincoLi/monohair-repro) 一个仓库里：
+全部放在 [`PincoLi/monohair-repro`](https://huggingface.co/PincoLi/monohair-repro) 一个仓库里。这是**个人私有仓库**：其中的 `personal_licensed/` 存有 SMPL-X、PIXIE、DELTA 等禁止再分发的模型文件，仅供本人使用，不要共享、加协作者或转到组织下。
 
 | 目录 | 内容 |
 |---|---|
@@ -53,7 +53,7 @@ git clone --recursive https://github.com/Snowflake-Pink/monohair-repro.git
 | `videos/` | 两个 demo 的 1080p 视频 |
 
 ```bash
-hf auth login        # 需要先被加为协作者，或者把仓库转到组织下
+hf auth login
 hf download PincoLi/monohair-repro --local-dir monohair-repro-hf
 hf download PincoLi/monohair-repro --include "reconstructions/*" --local-dir monohair-repro-hf   # 只下一部分
 ```
