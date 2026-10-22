@@ -43,18 +43,22 @@ git clone --recursive https://github.com/Snowflake-Pink/monohair-repro.git
 
 ## 数据与权重（Hugging Face，私有）
 
-| 仓库 | 内容 |
+全部放在 [`PincoLi/monohair-repro`](https://huggingface.co/PincoLi/monohair-repro) 一个仓库里：
+
+| 目录 | 内容 |
 |---|---|
-| [`PincoLi/monohair-repro-assets`](https://huggingface.co/datasets/PincoLi/monohair-repro-assets)（dataset） | 两个重建结果（`.hair`），同一坐标系下的头肩网格、头皮网格和相机参数；剪发和物理的派生数据；两个 demo 视频 |
-| [`PincoLi/monohair-repro-weights`](https://huggingface.co/PincoLi/monohair-repro-weights)（model） | DeepMVSHair 预训练权重，与上游仓库里的文件完全相同，方便在访问不了 GitHub 的环境里下载 |
+| `weights/DeepMVSHair/` | DeepMVSHair 预训练权重，与上游仓库里的文件完全相同，方便在访问不了 GitHub 的环境里下载 |
+| `reconstructions/` | 两个重建结果（`.hair`），以及同一坐标系下的头肩网格、头皮网格、相机参数和对比指标 |
+| `derived/big_wavy1/` | 剪发和物理 demo 的派生数据：剪发 npz、物理模型、刚度标定，以及物理 demo 的 3 个关键帧 |
+| `videos/` | 两个 demo 的 1080p 视频 |
 
 ```bash
 hf auth login        # 需要先被加为协作者，或者把仓库转到组织下
-hf download PincoLi/monohair-repro-assets --repo-type dataset --local-dir monohair-assets
-hf download PincoLi/monohair-repro-weights --local-dir monohair-weights
+hf download PincoLi/monohair-repro --local-dir monohair-repro-hf
+hf download PincoLi/monohair-repro --include "reconstructions/*" --local-dir monohair-repro-hf   # 只下一部分
 ```
 
-文件格式和坐标系见 dataset 仓库里的 README。
+文件格式和坐标系见 Hugging Face 仓库里的 README。
 
 ## 运行环境
 
@@ -123,6 +127,6 @@ bash scripts/physics_encode.sh
 
 ## 许可与第三方文件
 
-- MonoHair 代码、DeepMVSHair 权重和作者的样例数据都是 **CC BY-NC 4.0**：只能非商业使用，并需要注明出处。本仓库和两个 HF 仓库里由它们派生的结果同样遵守这一许可。
+- MonoHair 代码、DeepMVSHair 权重和作者的样例数据都是 **CC BY-NC 4.0**：只能非商业使用，并需要注明出处。本仓库和 HF 仓库里由它们派生的结果同样遵守这一许可。
 - **不包含** SMPL-X、FLAME、PIXIE、DELTA 的模型文件（`SMPLX_NEUTRAL_2020.npz`、`FLAME_albedo_from_BFM.npz`、PIXIE 的 `utilities.zip` 等），它们的许可证禁止再分发。重建自己的头发时需要这些文件，每个人要自己去 [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de) 和 [pixie.is.tue.mpg.de](https://pixie.is.tue.mpg.de) 注册下载，再按上游的 `fetch_data.sh` 放到 `assets/data/`。
 - 上面的 SMPL-X 文件只有处理真人数据时才需要；作者的假发样例用的是固定的头模，不需要。
