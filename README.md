@@ -128,5 +128,5 @@ bash scripts/physics_encode.sh
 ## 许可与第三方文件
 
 - MonoHair 代码、DeepMVSHair 权重和作者的样例数据都是 **CC BY-NC 4.0**：只能非商业使用，并需要注明出处。本仓库和 HF 仓库里由它们派生的结果同样遵守这一许可。
-- **不包含** SMPL-X、FLAME、PIXIE、DELTA 的模型文件（`SMPLX_NEUTRAL_2020.npz`、`FLAME_albedo_from_BFM.npz`、PIXIE 的 `utilities.zip` 等），它们的许可证禁止再分发。重建自己的头发时需要这些文件，每个人要自己去 [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de) 和 [pixie.is.tue.mpg.de](https://pixie.is.tue.mpg.de) 注册下载，再按上游的 `fetch_data.sh` 放到 `assets/data/`。
+- SMPL-X、FLAME、PIXIE、DELTA 的模型文件（`SMPLX_NEUTRAL_2020.npz`、`FLAME_albedo_from_BFM.npz`、PIXIE 的 `utilities.zip` 等），它们备份在huggingface仓库。重建自己的头发时需要这些文件，如需自己下载，每个人要自己去 [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de) 和 [pixie.is.tue.mpg.de](https://pixie.is.tue.mpg.de) 注册下载，再按上游的 `fetch_data.sh` 放到 `assets/data/`。
 - 上面的 SMPL-X 文件只有处理真人数据时才需要；作者的假发样例用的是固定的头模，不需要。
