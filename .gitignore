@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.hair
+*.npz
+*.npy
+*.mp4
+*.png
+*.jpg

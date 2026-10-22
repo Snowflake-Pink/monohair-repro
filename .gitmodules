@@ -1,0 +1,3 @@
+[submodule "third_party/MonoHair"]
+	path = third_party/MonoHair
+	url = https://github.com/KeyuWu-CS/MonoHair

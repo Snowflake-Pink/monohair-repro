@@ -1,0 +1,128 @@
+# MonoHair 复现 + 剪发 / 物理 demo
+
+在 [MonoHair](https://github.com/KeyuWu-CS/MonoHair)（CVPR 2024）作者提供的两个假发样例 `big_wavy1`、`short_curly1` 上复现发丝重建，并在重建结果上做了两个下游 demo：
+
+- **剪发 demo**：在 Blender 5.2 里用剪刀绕头一圈，剪成波波头，剪下的发尾落下。
+- **物理 demo**：把每根发丝当作弹性杆做 XPBD 仿真（NVIDIA Warp），演示转头、剪发、回弹和甩动。
+
+| case | 发丝数 | 与作者结果的 Chamfer 距离 | 5 mm 内的点 | 总耗时（1×H100） |
+|---|---|---|---|---|
+| big_wavy1 | 173,205 | 1.82 mm | 97.5% / 97.9% | 约 2.7 h |
+| short_curly1 | 约 14.4 万 | 1.62 mm | 98–99% | 约 2.1 h |
+
+作为参照，作者自己发布的两版 big_wavy1 结果（full 与 full1）之间相差 2.40 mm。
+
+## 仓库结构
+
+```
+third_party/MonoHair/   上游代码，git 子模块，固定在 38c3bce，没有任何改动
+scripts/                我们写的全部脚本（同目录下互相 import，所以没有再分子目录）
+```
+
+克隆时带上子模块。上游仓库自带约 270 MB 的 DeepMVSHair 权重：
+
+```bash
+git clone --recursive https://github.com/Snowflake-Pink/monohair-repro.git
+```
+
+| 脚本 | 作用 |
+|---|---|
+| `monohair_build_env.sh` | 在 AFS 上建运行环境：py3.10 venv，torch 2.4.1+cu121，Mesa EGL（moderngl 无头渲染用） |
+| `od_fetch.sh` / `od_fetch_pod.sh` | 匿名下载作者 OneDrive 上的样例数据（支持断点续传），后者在容器里运行 |
+| `monohair_unpack.sh CASE` | 解压作者的 Full 数据，并把会被重新生成的中间结果移开，保证不会误用作者的结果 |
+| `monohair_acp.sh` | ACP 作业：依次跑 PMVO → infer_inner → HairGrow |
+| `monohair_finish.sh` | ACP 作业模板（把 `CASE_NAME` 换成 case 名）：融合那一遍 PMVO 和 HairGrow 会停在交互式的 `override? (y/n)`，这里用管道自动回答 `y` |
+| `monohair_viz.py` / `monohair_post.sh` | 渲染转台图，计算与作者结果的对比指标，导出网页查看器数据 |
+| `monohair_baseline.py` | 作者两版结果之间的差异，作为对比基线 |
+| `pmvo_chunk_bench.py` | PMVO 分块大小的速度测试，并检查结果与分块大小无关 |
+| `haircut_prep.py` | 剪发 demo 的预计算：重采样到 2.5 mm、确定剪线、计算剪下发尾的下落轨迹 |
+| `haircut_render.py` / `haircut_render_job.sh` / `haircut_encode.sh` | Blender 5.2 Cycles 渲染，作业模板中的 `RANGE_TAG`/`FRAMES` 换成帧段，编码成视频 |
+| `hairsim.py` | XPBD 发丝仿真核心（Warp kernel）：不可伸长约束、形状匹配弯曲、发根固定、碰撞、摩擦、剪断 |
+| `hair_physics.py` | 物理流程的命令行入口：`cantilever`、`build`、`support`、`tune`、`demo` 等 |
+| `physics_render.py` / `physics_render_job.sh` / `physics_encode.sh` | 物理 demo 的渲染与编码 |
+
+## 数据与权重（Hugging Face，私有）
+
+| 仓库 | 内容 |
+|---|---|
+| [`PincoLi/monohair-repro-assets`](https://huggingface.co/datasets/PincoLi/monohair-repro-assets)（dataset） | 两个重建结果（`.hair`），同一坐标系下的头肩网格、头皮网格和相机参数；剪发和物理的派生数据；两个 demo 视频 |
+| [`PincoLi/monohair-repro-weights`](https://huggingface.co/PincoLi/monohair-repro-weights)（model） | DeepMVSHair 预训练权重，与上游仓库里的文件完全相同，方便在访问不了 GitHub 的环境里下载 |
+
+```bash
+hf auth login        # 需要先被加为协作者，或者把仓库转到组织下
+hf download PincoLi/monohair-repro-assets --repo-type dataset --local-dir monohair-assets
+hf download PincoLi/monohair-repro-weights --local-dir monohair-weights
+```
+
+文件格式和坐标系见 dataset 仓库里的 README。
+
+## 运行环境
+
+所有脚本都是在 SenseCore 上运行的。路径按 AFS 布局写死，换到别的机器需要改这些路径：
+
+| 路径 | 内容 |
+|---|---|
+| `/data/src/MonoHair` | 上游代码（即本仓库的子模块） |
+| `/data/src/monohair_scripts` | 本仓库的 `scripts/` |
+| `/data/datasets/monohair/{full_zips,cases,report,haircut,physics}` | 数据与结果 |
+| `/data/envs/monohair` | Python 环境：torch 2.4.1+cu121、numpy 1.23.5、open3d 0.18、moderngl 5.10、warp-lang 1.18 |
+| `/data/envs/monohair-debs`、`/data/envs/blender-debs` | 离线安装用的系统库 .deb |
+| `/data/tools/blender/blender-5.2.2-linux-x64.tar.xz` | Blender 5.2.2 LTS |
+
+几点经验：
+- Cycles 的 OptiX 后端在这些容器里报错（7804），要用 CUDA 后端。
+- 512 spp 时每帧约 43 s，其中一半左右是 CPU 重建 BVH 的固定开销。
+- 作业都按"可重复执行"来写（用哨兵文件跳过已完成的步骤），因为平台偶尔会把同一个作业跑两次，闲时作业也可能被抢占。
+
+## 复现步骤
+
+```bash
+# 1. 下载作者 OneDrive 上 Full 文件夹里的 zip（ITEM_ID 可以从分享链接的文件列表 API 里查到，见脚本开头）
+bash scripts/od_fetch_pod.sh /data/datasets/monohair/full_zips ITEM_ID:big_wavy1.zip ITEM_ID:short_curly1.zip
+# 2. 解压并清理
+bash scripts/monohair_unpack.sh big_wavy1
+# 3. 重建：PMVO（约 75–99 分钟）→ infer_inner（约 25 分钟）→ HairGrow（约 32–42 分钟，主要用 CPU）
+acp-sbatch scripts/monohair_acp.sh                # CASES="big_wavy1 short_curly1"
+acp-sbatch scripts/monohair_finish.sh             # 先把 CASE_NAME 换成 case 名
+# 4. 对比与可视化
+bash scripts/monohair_post.sh
+```
+
+结果在 `cases/<case>/output/10-16/full/connected_strands.hair`。
+
+## 剪发 demo
+
+```bash
+python scripts/haircut_prep.py STRANDS.hair BUST.obj big_wavy1_haircut.npz
+# 4 个作业各渲染 75 帧，把模板中的 RANGE_TAG/FRAMES 换成 1-75、76-150 等
+acp-sbatch scripts/haircut_render_job.sh
+bash scripts/haircut_encode.sh
+```
+
+## 物理 demo
+
+```bash
+python scripts/hair_physics.py cantilever                        # 用悬臂梁理论标定弯曲柔度，结果写到 physics/cantilever.json
+python scripts/hair_physics.py build CASE_DIR big_wavy1_model.npz  # 发丝 → 5 mm 间距的弹性杆
+python scripts/hair_physics.py support big_wavy1_model.npz support_scan.json   # 扫描发根支撑强度
+python scripts/hair_physics.py demo big_wavy1_model.npz OUT_DIR 3e-3 300       # 静置、转头、剪发、回弹，共 300 帧
+acp-sbatch scripts/physics_render_job.sh      # 同样分 4 段
+bash scripts/physics_encode.sh
+```
+
+主要物理参数：
+- 头发：直径 70 µm，密度 1.3 g/cm³，E = 3 GPa；
+- 每帧 40 个子步，每个子步 4 次 Gauss-Seidel 迭代；
+- 发根支撑 3e-3 N/m，5 cm 衰减，发梢处为 0；
+- 摩擦系数 0.5，速度上限 2.5 m/s。
+
+结果：
+- 静置后与重建形状平均相差 11.7 mm（中位数 2.6 mm）；
+- 剪后回弹平均 4.7 mm；
+- 长发（≥25 cm）甩动幅度中位数约 2 cm。
+
+## 许可与第三方文件
+
+- MonoHair 代码、DeepMVSHair 权重和作者的样例数据都是 **CC BY-NC 4.0**：只能非商业使用，并需要注明出处。本仓库和两个 HF 仓库里由它们派生的结果同样遵守这一许可。
+- **不包含** SMPL-X、FLAME、PIXIE、DELTA 的模型文件（`SMPLX_NEUTRAL_2020.npz`、`FLAME_albedo_from_BFM.npz`、PIXIE 的 `utilities.zip` 等），它们的许可证禁止再分发。重建自己的头发时需要这些文件，每个人要自己去 [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de) 和 [pixie.is.tue.mpg.de](https://pixie.is.tue.mpg.de) 注册下载，再按上游的 `fetch_data.sh` 放到 `assets/data/`。
+- 上面的 SMPL-X 文件只有处理真人数据时才需要；作者的假发样例用的是固定的头模，不需要。
