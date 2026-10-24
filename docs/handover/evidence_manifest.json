@@ -1,0 +1,78 @@
+{
+  "date": "2026-10-24",
+  "note": "Byte-identical copies of real prior output. tests_previous_378.xml is the previous 378-test run, not the handover verification.",
+  "files": [
+    {
+      "file": "docs/handover/evidence/preset_descriptions.jpg",
+      "source": "runs/interactive_demo/preset_descriptions.jpg",
+      "bytes": 73953,
+      "sha256": "f5d2bfe2037dc3a3505560f0a72bd14e9a266518838357eaa7aa6cd745854b99"
+    },
+    {
+      "file": "docs/handover/evidence/regional_process.jpg",
+      "source": "runs/interactive_demo/regional_process.jpg",
+      "bytes": 105914,
+      "sha256": "4f01796ed215688c1e722f28a063362659b673c536fb494bc06a628aa74d4602"
+    },
+    {
+      "file": "docs/handover/evidence/comparison_flat_soft.jpg",
+      "source": "runs/interactive_demo/comparison_flat_soft.jpg",
+      "bytes": 86593,
+      "sha256": "0e984d3917674de8eb3ceb4dae8dee783b2755af9f2476f83e59c402b62c6721"
+    },
+    {
+      "file": "docs/handover/evidence/flat_vs_soft.png",
+      "source": "runs/bob_soft_001/style_comparison/flat_vs_soft.png",
+      "bytes": 975943,
+      "sha256": "ff357a0ab1b1f28f59db0c3fd715063db616a5a607ed8e7538a811af900ac11e"
+    },
+    {
+      "file": "docs/handover/evidence/simulated_comparison.png",
+      "source": "runs/simulated_agent_001/preview/comparison.png",
+      "bytes": 1197885,
+      "sha256": "c7ccaa0646b7dcbc8448a03fc47b41e0f0c73cd892d60512d875e0a7d699c14a"
+    },
+    {
+      "file": "docs/handover/evidence/simulated_side.png",
+      "source": "runs/blender_simulated_agent_after/big_wavy1_after_side.png",
+      "bytes": 852610,
+      "sha256": "863861b221e98f2fffb07e00e3fb97f68d7ae344678b185680002634d0afdb46"
+    },
+    {
+      "file": "docs/handover/evidence/flat_comparison.png",
+      "source": "runs/bob_rules_001/preview/comparison.png",
+      "bytes": 1151869,
+      "sha256": "529127d68bea60bae7d21e11c7d0c5ed8ccebe7b6971c263acf2d61bc1e8c5a7"
+    },
+    {
+      "file": "docs/handover/evidence/whole_head_contact_sheet.png",
+      "source": "runs/haircut_animation_001/contact_sheet.png",
+      "bytes": 510170,
+      "sha256": "afd62d66adccd198df2d94f23e35883a2a235ed90a42e68add8fe365f68a17cc"
+    },
+    {
+      "file": "docs/handover/evidence/regional_contact_sheet.png",
+      "source": "runs/regional_animation_001/contact_sheet.png",
+      "bytes": 620205,
+      "sha256": "bab94d8b48a7b1fdb1b7dcf5d92355e8acabe55a45aed8f9892b3f19bdf54699"
+    },
+    {
+      "file": "docs/handover/media/whole_head_haircut.mp4",
+      "source": "runs/haircut_animation_001/haircut_animation.mp4",
+      "bytes": 1807481,
+      "sha256": "9f580795d46576c5d6ca5517e11cc76ee64f43bfffc0c086fe1c8ea347c85a68"
+    },
+    {
+      "file": "docs/handover/media/regional_haircut.mp4",
+      "source": "runs/regional_animation_001/haircut_animation.mp4",
+      "bytes": 2441906,
+      "sha256": "9552ff38bfb9aeaeee6cd7a0edf663d5f7aa13dc89765d92e26f01a2ebef6e4e"
+    },
+    {
+      "file": "docs/handover/evidence/tests_previous_378.xml",
+      "source": "runs/interactive_demo/tests_full.xml",
+      "bytes": 51432,
+      "sha256": "8302d2a4ff8722e0021bd448669fb860815c58bf912043dd61cf12fa5427cae0"
+    }
+  ]
+}

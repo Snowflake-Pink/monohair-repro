@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {"id": "big_wavy_bob", "asset_config": "assets/big_wavy1/asset.json", "target": "examples/target_bob.json", "offsets_mm": [-25, 0, 25], "expected_status": ["completed"], "preview": true},
+    {"id": "big_wavy_protected", "asset_config": "assets/big_wavy1/asset.json", "target": "examples/target_protected.json", "offsets_mm": [0], "expected_status": ["partial"], "preview": false},
+    {"id": "short_curly_bob", "asset_config": "assets/short_curly1/asset.json", "target": "examples/target_short_curly_bob.json", "offsets_mm": [-25, 0, 25], "expected_status": ["completed"], "preview": true},
+    {"id": "short_curly_protected", "asset_config": "assets/short_curly1/asset.json", "target": "examples/target_short_curly_protected.json", "offsets_mm": [0], "expected_status": ["partial"], "preview": false}
+  ]
+}

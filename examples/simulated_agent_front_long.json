@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "id": "front_long_soft_haircut",
+  "planning_source": "assistant_authored_simulation",
+  "asset_config": "assets/big_wavy1/asset.json",
+  "target": "examples/target_simulated_front_long.json",
+  "request": "请把这顶长卷发剪成前部略长、后部略短的柔和短中发。保留原有卷曲，不要把发尾切成一条硬直线。所有本轮被剪短的发丝沿曲线至少保留30毫米；本来不足30毫米的短发保持原样。不能移动发根，不能把原来的头发拉长。请先检查模型，试剪并读取指标；不符合确认目标时再调整，最后交付真实3D文件、前后图和检查说明。",
+  "candidates": [
+    {
+      "label": "保守试剪：先多留一点长度，倾斜较小",
+      "reason": "这是预先设计的对照候选，用于演示读取指标后的调整分支，不是模型实际犯错的记录。先生成并真实检查；只有指标不满足目标且几何约束通过，才尝试下一方案。",
+      "parameters": {
+        "cut_below_nose_mm": 125,
+        "cut_slope": 0.08,
+        "min_keep_length_mm": 30
+      }
+    },
+    {
+      "label": "反馈调整：按确认的前长后短目标剪",
+      "reason": "若保守试剪未达到固定目标，从原始长发重新生成中心基准105毫米、前后斜率0.18的候选；保护长度、柔化强度和种子保持不变。",
+      "parameters": {
+        "cut_below_nose_mm": 105,
+        "cut_slope": 0.18,
+        "min_keep_length_mm": 30
+      }
+    }
+  ]
+}

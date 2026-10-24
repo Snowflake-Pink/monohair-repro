@@ -1,0 +1,14 @@
+案例：big_wavy1
+数据来源：https://huggingface.co/PincoLi/monohair-repro/tree/main/reconstructions/big_wavy1
+长度单位：米（依据来源仓库说明）
+原始坐标：Y向上、脸朝+Z
+点序：每根曲线按发根到发梢排列（依据来源仓库说明；包括可能的悬空碎段）
+配套模型：bust_long_tsfm.obj；另有scalp_tsfm.obj
+输入文件未做额外平移或旋转；工具只在内部使用工作坐标，输出恢复原坐标。
+检查日期：2026-10-23
+基础格式：通过，173205根曲线、14366757个点，所有坐标有限。
+头发与头模显示：已在本机一起显示并核对正面、侧面和背面。
+原始发丝SHA256：8eb42eeaafaeb53a4c2e8448a1aa6eeb96b7582de6a5a79a769c5814666b1e23
+原始头肩SHA256：b0ba110df14ee2909134396d14f881f065a4b4fe38eb9e9d3e3a18f18e72f1b4
+预览位置：runs/bob_rules_001/preview/comparison.png（上排为原始资产）
+详细检查：runs/big_wavy1_inspect.json

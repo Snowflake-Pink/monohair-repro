@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fixed haircut target v1.0",
+  "description": "与 haircut_tool.validate_target 对应的单文件结构约定。所有长度为毫米；资产匹配、冻结参数和跨文件约束由运行时检查。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "template", "target", "constraints"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0", "default": "1.0"},
+    "asset_id": {"type": "string", "pattern": "\\S"},
+    "template": {"type": "string", "enum": ["bob_plane", "bob_soft"]},
+    "region": {"type": "string", "enum": ["all", "front", "back", "left", "right"], "default": "all", "description": "按原始发束在固定参考高度附近的位置划分的演示区域；区域外发丝保持原样。"},
+    "target": {"type": "object"},
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_keep_length_mm", "allow_length_increase", "preserve_roots"],
+      "properties": {
+        "min_keep_length_mm": {"type": "number", "minimum": 1, "maximum": 200},
+        "allow_length_increase": {"type": "boolean", "const": false},
+        "preserve_roots": {"type": "boolean", "const": true}
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "template": {"const": "bob_plane"},
+        "target": {"$ref": "#/$defs/planeTarget"}
+      }
+    },
+    {
+      "properties": {
+        "template": {"const": "bob_soft"},
+        "target": {"$ref": "#/$defs/softTarget"}
+      }
+    }
+  ],
+  "$defs": {
+    "planeTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cut_below_nose_mm", "cut_slope"],
+      "properties": {
+        "cut_below_nose_mm": {"type": "number", "minimum": 0, "maximum": 300},
+        "cut_slope": {"type": "number", "minimum": -1, "maximum": 1}
+      }
+    },
+    "softTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cut_below_nose_mm", "cut_slope", "softness_mm", "seed"],
+      "properties": {
+        "cut_below_nose_mm": {"type": "number", "minimum": 0, "maximum": 300},
+        "cut_slope": {"type": "number", "minimum": -1, "maximum": 1},
+        "softness_mm": {"type": "number", "minimum": 0, "maximum": 20},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+      }
+    }
+  }
+}

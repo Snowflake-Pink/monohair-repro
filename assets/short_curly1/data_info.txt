@@ -1,0 +1,34 @@
+案例：short_curly1（第二份真实重建输入）
+用途：为首次几何剪发 MVP 的离线验证准备输入；本次没有调用 Astra 或其他模型 API，也没有执行重建或物理模拟。
+获取日期：2026-10-23（北京时间）
+数据来源：https://huggingface.co/PincoLi/monohair-repro/tree/main/reconstructions/short_curly1
+坐标与格式依据：https://huggingface.co/PincoLi/monohair-repro/blob/main/README.md
+长度单位：米。重建坐标：Y 向上、脸朝 +Z。
+点序：来源说明每根曲线由发根到发梢排列；悬空碎段的起点不应解释成真实头皮发根。
+输入文件未额外平移或旋转。asset.json 让工具在内部转到工作坐标；输出恢复原坐标。
+
+下载范围：只取该目录下七个文件，没有下载 personal_licensed、模型权重或其他目录。
+下载方法：从公开 resolve/main URL 下载到 .part，先核对目录 API 提供的字节数，发丝另核对 HF LFS SHA256，再原子改名。没有覆盖已有文件。
+来源目录七个文件的总大小：71,372,850 字节。
+
+基础检查结果（使用现有 scripts/haircut_tool.py）：
+- 发丝文件格式通过：143,516 根曲线，5,452,678 个点，65,719,176 字节；所有坐标有限，零长度曲线 0 根。
+- 配套头肩网格通过：24,422 个顶点，48,600 个三角面；坐标有限、面索引有效。
+- 配套头皮网格通过：2,595 个顶点，5,059 个三角面；坐标有限、面索引有效。
+- 发丝长度中位数约 50.341 mm，95 分位约 227.945 mm，最长约 446.723 mm。
+- 起点至最近头皮顶点距离 <15 mm 的曲线 136,384 根，>=15 mm 的 7,132 根；中位距离约 3.236 mm。该距离只是诊断，不是精确到头皮表面的距离，也不能直接断言这些都是错误发根。
+- cam_params.json 和 compare_with_authors.json 均能解析为 JSON；material_0.mtl 引用同目录 material_0.png。
+- 详细数值：assets/short_curly1/inspection.json。
+- 本次完成的是格式、坐标声明、哈希和网格检查；本记录不代表已人工查看三视角或已验证剪后质量。
+
+文件大小与 SHA256：
+connected_strands.hair | 65719176 | 9ade121ccf9e9be32602a553777ad128d6b2b22f17dbe3305b680338de71a66a
+bust_long_tsfm.obj | 4926016 | 8e72a5705d597e9094a0fe2fb1eb3090beeeeff8c05a0cf235fb99088d715a97
+scalp_tsfm.obj | 475260 | f94a75e737e56e7d109b1e39ae0374bbcf06fcbc7bc4410190f92f41907f2277
+cam_params.json | 250919 | f041df608cf204de38df7301d0e4cda0af86e83c02d962c95a3599fe12427d14
+material_0.mtl | 197 | a1fb81bded71d9fe3364ad73d0cac79b989aac3788a705f342af64fe3ca2438a
+material_0.png | 79 | a93c17028d894827813ce3f52be4c7f70b5e33571bd9e51ca8fd2975ef03a1a9
+compare_with_authors.json | 1203 | a909e8444bc28d7faadc86d0d0c6410428cc08e173688e4491af9d62fefaccc5
+
+复查命令：
+python scripts/haircut_tool.py inspect --asset-config assets/short_curly1/asset.json --out assets/short_curly1/inspection.json

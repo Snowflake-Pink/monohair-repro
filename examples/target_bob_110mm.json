@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "template": "bob_plane",
+  "target": {"cut_below_nose_mm": 110, "cut_slope": 0},
+  "constraints": {"min_keep_length_mm": 20, "allow_length_increase": false, "preserve_roots": true}
+}

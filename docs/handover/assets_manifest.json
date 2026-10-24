@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-10-24",
+  "purpose": "Only these six raw files are needed for the local haircut workflow. Asset configs travel with Git.",
+  "upstream": "https://github.com/KeyuWu-CS/MonoHair",
+  "reconstruction_source": "https://huggingface.co/PincoLi/monohair-repro",
+  "license": "CC BY-NC 4.0; retain upstream and reconstruction attribution; course/research use.",
+  "assets": [
+    {
+      "path": "assets/big_wavy1/connected_strands.hair",
+      "bytes": 172747502,
+      "sha256": "8eb42eeaafaeb53a4c2e8448a1aa6eeb96b7582de6a5a79a769c5814666b1e23",
+      "source": "https://huggingface.co/PincoLi/monohair-repro/blob/main/reconstructions/big_wavy1/connected_strands.hair"
+    },
+    {
+      "path": "assets/big_wavy1/bust_long_tsfm.obj",
+      "bytes": 3544040,
+      "sha256": "b0ba110df14ee2909134396d14f881f065a4b4fe38eb9e9d3e3a18f18e72f1b4",
+      "source": "https://huggingface.co/PincoLi/monohair-repro/blob/main/reconstructions/big_wavy1/bust_long_tsfm.obj"
+    },
+    {
+      "path": "assets/big_wavy1/scalp_tsfm.obj",
+      "bytes": 474466,
+      "sha256": "82ae2475b1f86412676b11e3a6079a32369b7962e25c73f45c4395933c63f355",
+      "source": "https://huggingface.co/PincoLi/monohair-repro/blob/main/reconstructions/big_wavy1/scalp_tsfm.obj"
+    },
+    {
+      "path": "assets/short_curly1/connected_strands.hair",
+      "bytes": 65719176,
+      "sha256": "9ade121ccf9e9be32602a553777ad128d6b2b22f17dbe3305b680338de71a66a",
+      "source": "https://huggingface.co/PincoLi/monohair-repro/blob/main/reconstructions/short_curly1/connected_strands.hair"
+    },
+    {
+      "path": "assets/short_curly1/bust_long_tsfm.obj",
+      "bytes": 4926016,
+      "sha256": "8e72a5705d597e9094a0fe2fb1eb3090beeeeff8c05a0cf235fb99088d715a97",
+      "source": "https://huggingface.co/PincoLi/monohair-repro/blob/main/reconstructions/short_curly1/bust_long_tsfm.obj"
+    },
+    {
+      "path": "assets/short_curly1/scalp_tsfm.obj",
+      "bytes": 475260,
+      "sha256": "f94a75e737e56e7d109b1e39ae0374bbcf06fcbc7bc4410190f92f41907f2277",
+      "source": "https://huggingface.co/PincoLi/monohair-repro/blob/main/reconstructions/short_curly1/scalp_tsfm.obj"
+    }
+  ]
+}

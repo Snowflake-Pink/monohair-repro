@@ -6,3 +6,27 @@ __pycache__/
 *.mp4
 *.png
 *.jpg
+/runs/
+/.test_tmp*/
+/.pytest_cache/
+/.venv/
+/web/haircut-demo/node_modules/
+
+# Raw input data is handed over separately; keep only portable declarations.
+/assets/**
+!/assets/**/
+!/assets/**/asset.json
+!/assets/**/data_info.txt
+
+# Local credentials and large scene/archive exports.
+.env
+.env.*
+!.env.example
+*.blend
+*.blend1
+*.zip
+
+# Small, selected presentation evidence intentionally travels with the code.
+!/docs/handover/evidence/*.png
+!/docs/handover/evidence/*.jpg
+!/docs/handover/media/*.mp4

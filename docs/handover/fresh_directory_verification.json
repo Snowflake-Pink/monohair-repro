@@ -1,0 +1,73 @@
+{
+  "date": "2026-10-24",
+  "mode": "fresh_directory_real_assets",
+  "source": "Files exported from the Git index plus only the six original asset files and portable asset configs.",
+  "no_old_runs_copied": true,
+  "no_weights_or_submodule_needed": true,
+  "input_files_unchanged": true,
+  "historical_presets": 10,
+  "available_presets": 10,
+  "all_six_tasks_created": true,
+  "model_calls": 0,
+  "api_called": false,
+  "started_at": "2026-10-24T14:08:51.161378+00:00",
+  "finished_at": "2026-10-24T14:21:47.147318+00:00",
+  "candidates": [
+    {
+      "preset_id": "big_wavy_flat85",
+      "after_sha256": "4842acf5875ff5e1fdc0a4bb192bc120fda5e90348000e8ba397c9661e9c8e67",
+      "matches_historical_bytes": true,
+      "cut_strands": 52253,
+      "target_status": "pass"
+    },
+    {
+      "preset_id": "big_wavy_soft85",
+      "after_sha256": "e1c3482dead8c1a79abc1c460954c8a76f564b6c814162e950f64d083a790573",
+      "matches_historical_bytes": true,
+      "cut_strands": 52407,
+      "target_status": "pass"
+    },
+    {
+      "preset_id": "simulated_c01",
+      "after_sha256": "5148b15dbd33ea5f6928077dce4ca85f8d92dd706ae8ac55ba37696c6796bdaf",
+      "matches_historical_bytes": true,
+      "cut_strands": 39726,
+      "target_status": "fail"
+    },
+    {
+      "preset_id": "simulated_c02",
+      "after_sha256": "eafc7edf03504aa00fdbc419bd1f4cd206a83a5e8f673a1654e9ce9eac598a5a",
+      "matches_historical_bytes": true,
+      "cut_strands": 46798,
+      "target_status": "pass"
+    },
+    {
+      "preset_id": "regional_c01",
+      "after_sha256": "f7fb9cf5e56a4fecffd37369066d02850f8a786ca554479a787db4565cf76b69",
+      "matches_historical_bytes": true,
+      "cut_strands": 20328,
+      "target_status": "fail"
+    },
+    {
+      "preset_id": "regional_c02",
+      "after_sha256": "f83ff8bce5333f2149d9cb2bcc2e45d857206cdf346f417f90dacca7ba74b06d",
+      "matches_historical_bytes": true,
+      "cut_strands": 24458,
+      "target_status": "pass"
+    },
+    {
+      "preset_id": "short_curly_bob",
+      "after_sha256": "fd812d46ceb265001ab1cc60b62885529eb15b0721a8d268e3e7e393b4ad8490",
+      "matches_historical_bytes": true,
+      "cut_strands": 1589,
+      "target_status": "pass"
+    },
+    {
+      "preset_id": "short_curly_protected",
+      "after_sha256": "7831f5d9a8a0bc29dd7957fe37969d2148e57681b3b22773931c5caa5c7f2ea2",
+      "matches_historical_bytes": true,
+      "cut_strands": 496,
+      "target_status": "partial"
+    }
+  ]
+}

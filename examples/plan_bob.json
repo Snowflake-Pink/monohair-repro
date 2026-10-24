@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "source_target": "examples/target_bob.json",
+  "operations": [
+    {
+      "op": "cut_plane",
+      "region": "all",
+      "cut_below_nose_mm": 85,
+      "cut_slope": 0,
+      "min_keep_length_mm": 20
+    }
+  ]
+}

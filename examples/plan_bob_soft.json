@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "source_target": "examples/target_bob_soft.json",
+  "operations": [
+    {
+      "op": "cut_soft",
+      "region": "all",
+      "cut_below_nose_mm": 85,
+      "cut_slope": 0,
+      "min_keep_length_mm": 20,
+      "softness_mm": 12,
+      "seed": 7
+    }
+  ]
+}
