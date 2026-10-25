@@ -1,0 +1,128 @@
+{
+  "package": "monohair-operations 0.2.0",
+  "tested_at": "2026-10-25T10:51:39.116768+00:00",
+  "tests": {
+    "python_repository": 448,
+    "python_operations": 56,
+    "animation_node_tests": 7,
+    "all_passed": true
+  },
+  "browser": {
+    "early_preview_autoplay": true,
+    "automatic_scroll_on_narrow_view": true,
+    "seek_and_pause": true,
+    "scissors_and_falling_tails": true,
+    "rod_winding_setting_release": true,
+    "detail_inset": true
+  },
+  "animation_scope": "choreography from real before/after operator results; no tool contact, heat or chemistry simulation",
+  "assets": [
+    {
+      "asset_id": "big_wavy1",
+      "bundle": "runs/operations/748a3524d8ba4c07acf3071d0dda3270",
+      "displayed_strands": 2500,
+      "complete_strands": 173205,
+      "preview_final_max_coordinate_difference_m": 0.0,
+      "same_original_preview_ids": true,
+      "complete_bundle_verification": {
+        "schema_version": "1.0",
+        "passed": true,
+        "checks": {
+          "ready_manifest": true,
+          "output_hashes": true,
+          "source_asset_declaration": true,
+          "source_bust_hash": true,
+          "source_scalp_hash": true,
+          "source_hair_hash": true,
+          "topology": true,
+          "finite_fields": true,
+          "original_ids": true,
+          "state_offsets": true,
+          "state_field_shapes": true,
+          "nonempty_curves_preserved": true,
+          "roots_preserved": true,
+          "current_is_original_material_prefix": true,
+          "no_material_growth": true,
+          "monotone_material_coordinates": true,
+          "rest_edge_lengths_preserved": true,
+          "state_geometry_matches_hair": true,
+          "stored_rest_edge_lengths": true,
+          "length_map": true,
+          "no_model_calls": true
+        },
+        "total_strands": 173205,
+        "max_root_displacement_m": 0.0,
+        "max_source_prefix_error_m": 6.013250358127896e-08,
+        "max_material_growth_m": 0.0,
+        "max_edge_length_error_after_float32_m": 2.1265882038743605e-07,
+        "scope": "file integrity, source geometry, length and attachment invariants; not physical or experimental accuracy"
+      },
+      "operations": [
+        {
+          "id": "one_length",
+          "type": "cut_plane",
+          "changed_strands": 52253
+        },
+        {
+          "id": "tip_perm",
+          "type": "perm",
+          "changed_strands": 126177
+        }
+      ]
+    },
+    {
+      "asset_id": "short_curly1",
+      "bundle": "runs/operations/22de2e1473d7451ab2a0fd24e1a27315",
+      "displayed_strands": 2500,
+      "complete_strands": 143516,
+      "preview_final_max_coordinate_difference_m": 0.0,
+      "same_original_preview_ids": true,
+      "complete_bundle_verification": {
+        "schema_version": "1.0",
+        "passed": true,
+        "checks": {
+          "ready_manifest": true,
+          "output_hashes": true,
+          "source_asset_declaration": true,
+          "source_bust_hash": true,
+          "source_scalp_hash": true,
+          "source_hair_hash": true,
+          "topology": true,
+          "finite_fields": true,
+          "original_ids": true,
+          "state_offsets": true,
+          "state_field_shapes": true,
+          "nonempty_curves_preserved": true,
+          "roots_preserved": true,
+          "current_is_original_material_prefix": true,
+          "no_material_growth": true,
+          "monotone_material_coordinates": true,
+          "rest_edge_lengths_preserved": true,
+          "state_geometry_matches_hair": true,
+          "stored_rest_edge_lengths": true,
+          "length_map": true,
+          "no_model_calls": true
+        },
+        "total_strands": 143516,
+        "max_root_displacement_m": 0.0,
+        "max_source_prefix_error_m": 6.020174197363449e-08,
+        "max_material_growth_m": 0.0,
+        "max_edge_length_error_after_float32_m": 2.1079834132235742e-07,
+        "scope": "file integrity, source geometry, length and attachment invariants; not physical or experimental accuracy"
+      },
+      "operations": [
+        {
+          "id": "trim",
+          "type": "cut_plane",
+          "changed_strands": 1589
+        },
+        {
+          "id": "tips",
+          "type": "perm",
+          "changed_strands": 88109
+        }
+      ]
+    }
+  ],
+  "screen_recording": "runs/operations_review/scissors_and_perm_process.gif"
+}

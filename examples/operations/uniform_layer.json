@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {
+      "id": "equal_material_length",
+      "type": "cut_length",
+      "length_mm": 160,
+      "min_keep_length_mm": 30
+    }
+  ]
+}

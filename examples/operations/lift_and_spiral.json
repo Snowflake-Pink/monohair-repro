@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {
+      "id": "lift",
+      "type": "cut_lifted",
+      "elevation_deg": 90,
+      "overdirection_deg": 20,
+      "guide": {
+        "type": "plane",
+        "point_mm": [
+          210,
+          0,
+          0
+        ],
+        "normal": [
+          1,
+          0,
+          0
+        ]
+      },
+      "selection": {
+        "regions": [
+          "right"
+        ]
+      },
+      "min_keep_length_mm": 30
+    },
+    {
+      "id": "spiral",
+      "type": "perm",
+      "rod_diameter_mm": 20,
+      "wrap": "spiral",
+      "pitch_mm": 8,
+      "handedness": 1,
+      "time_s": 1200,
+      "zone": {
+        "from_tip_mm": 70
+      },
+      "root_protect_mm": 30,
+      "transition_mm": 10
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {
+      "id": "thin",
+      "type": "thin",
+      "probability": 0.2,
+      "keep_fraction_range": [
+        0.7,
+        0.9
+      ],
+      "seed": 23,
+      "min_keep_length_mm": 30
+    }
+  ]
+}

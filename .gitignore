@@ -10,6 +10,9 @@ __pycache__/
 /.test_tmp*/
 /.pytest_cache/
 /.venv/
+*.egg-info/
+/build/
+/dist/
 /web/haircut-demo/node_modules/
 
 # Raw input data is handed over separately; keep only portable declarations.
