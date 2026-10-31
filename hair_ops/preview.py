@@ -9,6 +9,18 @@ import numpy as np
 from . import io
 
 
+def build_source_preview(asset_config, out, *, root, preview_strands=2500):
+    """Export original display curves without executing or validating a plan."""
+    from .model import load_asset
+    state = load_asset(asset_config, root)
+    valid = np.array([i for i, q in enumerate(state.current) if len(q) >= 2])
+    ids = np.sort(np.random.default_rng(7).choice(valid, min(len(valid), preview_strands), replace=False))
+    stages = [snapshot(state, ids, 'Original')]
+    out = Path(out); out.mkdir(parents=True, exist_ok=False)
+    export_preview(out, state, ids, stages, source_only=True)
+    return {'id': out.name, 'displayed_strands': len(ids), 'total_strands': state.count}
+
+
 def build_process_preview(asset_config, plan, out, *, root, preview_strands=2500):
     """Run the SAME operators on fixed original IDs before full computation.
 
@@ -49,7 +61,7 @@ def snapshot(state, ids, label):
             "rest": io.working(rest, state.shift).astype("<f4"), "offsets": offsets.astype("<u4")}
 
 
-def export_preview(out, state, ids, stages):
+def export_preview(out, state, ids, stages, *, source_only=False):
     out = Path(out)
     arrays, records = {}, []
     with (out / "preview.bin").open("wb") as stream:
@@ -73,6 +85,8 @@ def export_preview(out, state, ids, stages):
                  "geometry": "preview.bin", "arrays": arrays, "stages": records,
                  "displayed_strands": len(ids), "total_strands": state.count,
                  "coordinate_system": "blender_z_up_centered_v1", "units": "m",
+                 "nose_z_m": state.nose_z, "region_center_m": state.region_center.tolist(),
+                 "source_only": source_only,
                  "interpretation": "rest geometry preview; no gravity, contact or elastic relaxation solved"})
 
 

@@ -1,0 +1,92 @@
+{
+  "version": "0.4",
+  "branch": "codex/diy-workbench",
+  "python": {
+    "tests": 503,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 62.842,
+    "junit": "runs/diy_ux_20261026/tests.xml"
+  },
+  "node": {
+    "tests": 41,
+    "passed": 41,
+    "failed": 0,
+    "log": "evidence/node_tests_v04.txt"
+  },
+  "original_references": {
+    "short_curly1": {
+      "path": "runs/operations/_source_1a2f93ffc0844f858750453c6632179c",
+      "files": [
+        "preview.bin",
+        "preview.json"
+      ],
+      "displayed_strands": 2500,
+      "total_strands": 143516,
+      "nose_z_m": 0.48235582,
+      "region_center_m": [
+        -0.017488235418567658,
+        0.030684036806697845,
+        0.549500105
+      ],
+      "sha256": {
+        "preview.bin": "34d1190c2084c3d05502b906eed0992ff8dc456490c405c47207d87a2dbbf713",
+        "preview.json": "0abbc0f3cc6119d76757e34a2ccd30a48c3c2796a7840f0d487ed4a12223bcfb"
+      }
+    },
+    "big_wavy1": {
+      "path": "runs/operations/_source_823afb10316343d495c2c9f20564dbf0",
+      "files": [
+        "preview.bin",
+        "preview.json"
+      ],
+      "displayed_strands": 2500,
+      "total_strands": 173205,
+      "nose_z_m": 0.34065097,
+      "region_center_m": [
+        -0.016804069294662473,
+        -0.05404221588172913,
+        0.4468686300000001
+      ],
+      "sha256": {
+        "preview.bin": "70937e6bda60c6e5f5d33659140f2688c7bbf51d980b04d5da06c21d82982f96",
+        "preview.json": "5ec6d82a9e6b3794ee61103ecadc4ea651845a64b3365834cd3dee3e2928db78"
+      }
+    }
+  },
+  "new_three_step_quick_preview": {
+    "path": "runs/operations/_preview_0b3798c936144abeaf24daa21e95bb42",
+    "sample_plan_matches": true,
+    "full_result_generated": false
+  },
+  "existing_full_result_reused": "runs/operations/6e5de5f11b824fb183897af5e8f7ec56",
+  "raw_assets_hashes_unchanged": [
+    "assets/big_wavy1/connected_strands.hair",
+    "assets/big_wavy1/bust_long_tsfm.obj",
+    "assets/big_wavy1/scalp_tsfm.obj",
+    "assets/short_curly1/connected_strands.hair",
+    "assets/short_curly1/bust_long_tsfm.obj",
+    "assets/short_curly1/scalp_tsfm.obj"
+  ],
+  "browser_observations": "browser_verification_v04.json",
+  "source_sha256": {
+    "hair_ops/server.py": "188be9d729994663529a729dd0410a76adb83e2fcd948e350491e6c103f079f5",
+    "hair_ops/preview.py": "67063fdaf3eccf26ca2fab4ee1af7087d009911d39cd258fe0b0bac49c3e0963",
+    "hair_ops/web/app.js": "0d16cdc8d4103b99441081b7727510a1720f98c23f0d4bff3bc15b7a8538a70e",
+    "hair_ops/web/index.html": "9cfd4316031fca87820d440ee2c5314f6f0b9cf558eac73c489cce5b623d20a8",
+    "hair_ops/web/style.css": "721f8eece5f2a5e43181c64df0bf53cbc60fcc3cd68a7b90e4368b4bb6487718",
+    "hair_ops/web/diy-core.mjs": "4b3bb63253be8d6dd73a0896e0b9da423c055e4f9f461860f86cd34b53561c6e",
+    "hair_ops/web/diy-editor.js": "3a5df20787125e4088d013b4134d182e170607498321b084ed5742fd2675976f",
+    "hair_ops/web/diy-workbench.js": "35f490dc05c5ef5533ac3c70e881972865887357cba63f2e40e20ef87aa5a7c1",
+    "hair_ops/web/diy-inspect.mjs": "8561cf6dea37888a7d1091c4932549de5e3b464be999233af15d2be9f0e0a656",
+    "hair_ops/web/diy-inspector.js": "7b135b9d06972b834f902ef5f3682341a2efec4d1f8c9d5a92c610d457b77704"
+  },
+  "model_calls": 0,
+  "physical_simulation_added": false,
+  "limitations": [
+    "original-input reference, not the intermediate output of prior steps",
+    "sample counts only",
+    "no draggable 3D handles"
+  ]
+}

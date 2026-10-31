@@ -1,0 +1,98 @@
+{
+  "version": "0.5",
+  "observations": [
+    {
+      "check": "one_undo_removes_whole_first_stroke"
+    },
+    {
+      "check": "clear_is_explicit_empty",
+      "observed": {
+        "count": "选中 0 / 2,500 根显示样本",
+        "stamps": []
+      }
+    },
+    {
+      "check": "small_back_brush_stroke",
+      "observed": {
+        "count": "选中 97 / 2,500 根显示样本",
+        "feedback": "这一笔已保存，可以撤销。",
+        "stamps": 15
+      }
+    },
+    {
+      "check": "subtract_stroke",
+      "observed": {
+        "count": "选中 62 / 2,500 根显示样本",
+        "stamps": 21
+      }
+    },
+    {
+      "check": "one_undo_restores_before_erase",
+      "observed": {
+        "count": "选中 97 / 2,500 根显示样本",
+        "stamps": 15
+      }
+    },
+    {
+      "check": "redo_restores_erase",
+      "observed": "选中 62 / 2,500 根显示样本"
+    },
+    {
+      "check": "reload_restores_local_selection",
+      "observed": 21
+    },
+    {
+      "check": "return_region_removes_brush_only",
+      "observed": {
+        "regions": [
+          "back"
+        ]
+      }
+    },
+    {
+      "check": "painting_without_local_mask_does_not_run_whole_region",
+      "observed": "请先在头发上涂出局部选区，或切回“旋转／点击分区”后按区域运行。"
+    },
+    {
+      "check": "named_load_restores_local_mask",
+      "observed": 21
+    },
+    {
+      "check": "full_local_result",
+      "observed": {
+        "cut": "3,833",
+        "planURL": "/runs/292f01c1b13e40a2a2bcfb87c976c5ea/plan.json?download=1",
+        "total": "173,205",
+        "verified": "通过"
+      }
+    },
+    {
+      "check": "desktop_brush_layout",
+      "observed": {
+        "quickTools": 168,
+        "scrollWidth": 1265,
+        "selected": "选中 62 / 2,500 根显示样本",
+        "width": 1265
+      }
+    },
+    {
+      "check": "narrow_brush_tools_no_overflow",
+      "observed": {
+        "scrollWidth": 625,
+        "tool": "add",
+        "width": 625
+      }
+    },
+    {
+      "check": "quick_tool_matches_selector",
+      "observed": {
+        "active": "画笔添加",
+        "tool": "add"
+      }
+    },
+    {
+      "check": "browser_errors",
+      "observed": []
+    }
+  ]
+}

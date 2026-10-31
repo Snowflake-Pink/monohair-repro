@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import copy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ import webbrowser
 from . import io
 from .pipeline import apply_plan
 from .plan import validate_plan
-from .preview import build_process_preview
+from .preview import build_process_preview, build_source_preview
 
 WEB = Path(__file__).with_name("web")
 
@@ -26,6 +27,7 @@ class Backend:
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hair-operations")
         self.lock = threading.RLock()
         self.jobs = {}
+        self.source_cache = {}
         self.assets = {}
         for config in sorted((self.root / "assets").glob("*/asset.json")):
             value = io.read_json(config); asset_id = value.get("asset_id")
@@ -45,8 +47,9 @@ class Backend:
                 presets.append({"id": path.stem, "plan": value})
         history = []
         if self.output.is_dir():
-            for path in sorted(self.output.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True)[:100]:
-                if not path.is_dir() or not re.fullmatch(r"[A-Za-z0-9_-]+", path.name): continue
+            folders = (path for path in self.output.iterdir() if path.is_dir()
+                       and not path.name.startswith(("_preview_", "_plan_", "_source_")) and re.fullmatch(r"[A-Za-z0-9_-]+", path.name))
+            for path in sorted(folders, key=lambda x: x.stat().st_mtime, reverse=True)[:100]:
                 try:
                     manifest = io.read_json(path / "manifest.json")
                     if manifest.get("status") == "ready" and io.read_json(path / "verification.json").get("passed") is True:
@@ -62,37 +65,116 @@ class Backend:
         if not folder.is_dir(): raise FileNotFoundError(run_id)
         return folder
 
-    def submit(self, body):
-        if not isinstance(body, dict) or set(body) != {"asset_id", "plan"} or body["asset_id"] not in self.assets:
+    def validate(self, body):
+        """Validate a browser draft without scheduling or creating any files."""
+        if (not isinstance(body, dict) or set(body) != {"asset_id", "plan"}
+                or not isinstance(body["asset_id"], str) or body["asset_id"] not in self.assets):
             raise ValueError("choose an installed asset and provide an operation plan")
-        plan = validate_plan(body["plan"])
+        plan = validate_plan(copy.deepcopy(body["plan"]))
         if plan["asset_id"] != body["asset_id"]: raise ValueError("asset and plan differ")
         # Local CLI handles explicit auxiliary files. The browser accepts only
         # numeric/selection plans, never arbitrary server-side paths.
         if any(any(k in op for k in ("calibration_file", "length_map")) for op in plan["operations"]):
             raise ValueError("网页方案不接受文件路径；长度图和标定文件请通过 CLI 使用")
+        return {"valid": True, "plan": plan}
+
+    def export_plan(self, body):
+        """Save one independently validated plan without scheduling geometry."""
+        plan = self.validate(body)["plan"]
+        run_id = "_plan_" + uuid.uuid4().hex
+        folder = self.output / run_id
+        folder.mkdir(parents=True, exist_ok=False)
+        io.save_json(folder / "plan.json", plan)
+        return {"url": f"/runs/{run_id}/plan.json?download=1", "filename": plan["asset_id"] + "-diy.json"}
+
+    def source_fingerprint(self, asset_config):
+        """Content fingerprints include the declaration and every geometry input."""
+        config = io.read_json(asset_config)
+        paths = [asset_config]
+        for key in ("hair_path", "bust_path", "scalp_path"):
+            if key in config:
+                path = Path(config[key])
+                paths.append(path.resolve() if path.is_absolute() else (self.root / path).resolve())
+        return tuple((str(path), io.digest(path)) for path in paths)
+
+    def submit_source(self, body):
+        """Read the input for DIY picking; never execute an operation or create a result."""
+        if (not isinstance(body, dict) or set(body) != {"asset_id"}
+                or not isinstance(body["asset_id"], str) or body["asset_id"] not in self.assets):
+            raise ValueError("choose an installed asset")
+        asset_id = body["asset_id"]
+        asset_config = self.assets[asset_id]
+        try:
+            fingerprint = self.source_fingerprint(asset_config)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            raise ValueError("原始模型文件不可用，请检查已安装的资产。") from exc
+        with self.lock:
+            cached = self.source_cache.get(asset_id)
+            if cached and cached["fingerprint"] == fingerprint:
+                job = self.jobs[cached["job_id"]]
+                folder = self.output / job["preview_run_id"]
+                if all((folder / name).is_file() for name in ("preview.json", "preview.bin")):
+                    return {"job_id": job["id"], "kind": "source", "preview_only": True}
+            if any(job["status"] in ("queued", "running") for job in self.jobs.values()):
+                raise ValueError("已有预览或完整资产计算正在运行，请等待完成")
+            job_id = uuid.uuid4().hex
+            self.jobs[job_id] = {"status": "queued", "progress": 0., "message": "正在读取原始模型",
+                                 "id": job_id, "kind": "source", "preview_only": True, "source_only": True}
+
+        def run():
+            def update(value):
+                with self.lock: self.jobs[job_id].update(value)
+            update({"status": "running"})
+            try:
+                preview = build_source_preview(asset_config, self.output / ("_source_" + job_id), root=self.root)
+                if self.source_fingerprint(asset_config) != fingerprint:
+                    raise ValueError("读取期间原始模型发生变化，请重新打开原始模型。")
+                if io.read_json(self.output / preview["id"] / "preview.json").get("asset_id") != asset_id:
+                    raise ValueError("原始模型声明的资产发生变化，请重新启动工作台。")
+                with self.lock:
+                    update({"status": "completed", "progress": 1., "preview_run_id": preview["id"],
+                            "message": "原始模型已就绪；尚未执行剪烫或全量验收",
+                            "result": {k: preview[k] for k in ("displayed_strands", "total_strands")}})
+                    self.source_cache[asset_id] = {"fingerprint": fingerprint, "job_id": job_id}
+            except Exception as exc:
+                update({"status": "failed", "error": f"{type(exc).__name__}: {exc}", "message": str(exc)})
+
+        self.worker.submit(run)
+        return {"job_id": job_id, "kind": "source", "preview_only": True}
+
+    def submit(self, body, *, preview_only=False):
+        plan = self.validate(body)["plan"]
+        asset_config = self.assets[body["asset_id"]]
+        kind = "preview" if preview_only else "full"
         with self.lock:
             if any(job["status"] in ("queued", "running") for job in self.jobs.values()):
-                raise ValueError("已有完整资产计算正在运行，请等待完成")
+                raise ValueError("已有预览或完整资产计算正在运行，请等待完成")
             job_id = uuid.uuid4().hex
-            self.jobs[job_id] = {"status": "queued", "progress": 0., "message": "等待完整资产计算", "id": job_id}
+            self.jobs[job_id] = {"status": "queued", "progress": 0.,
+                                 "message": "等待抽样预览" if preview_only else "等待完整资产计算",
+                                 "id": job_id, "kind": kind, "preview_only": preview_only}
         def run():
             def update(value):
                 with self.lock: self.jobs[job_id].update(value)
             update({"status": "running"})
             try:
                 update({'message': '正在生成本次方案的剪烫过程预览', 'progress': .02})
-                preview = build_process_preview(self.assets[body['asset_id']], plan, self.output / ('_preview_' + job_id), root=self.root)
+                preview = build_process_preview(asset_config, plan, self.output / ('_preview_' + job_id), root=self.root)
+                if preview_only:
+                    update({"status": "completed", "progress": 1., "preview_run_id": preview["id"],
+                            "message": "抽样预览已完成；未执行完整资产计算与校验",
+                            "result": {k: preview[k] for k in ("displayed_strands", "total_strands")}})
+                    return
                 update({'preview_run_id': preview['id'], 'message': '过程预览已就绪，完整发丝计算继续进行', 'progress': .12})
                 def full_progress(value):
                     update({**value, 'progress': .12 + .88 * value['progress']})
-                result = apply_plan(self.assets[body["asset_id"]], plan, self.output / job_id, root=self.root, progress=full_progress)
+                result = apply_plan(asset_config, plan, self.output / job_id, root=self.root, progress=full_progress)
                 update({"status": "completed", "progress": 1., "message": "操作及校验完成", "run_id": job_id,
                         "result": {k: result[k] for k in ("total_strands", "changed_length_strands", "operations", "elapsed_seconds")}})
             except Exception as exc:
                 update({"status": "failed", "error": f"{type(exc).__name__}: {exc}", "message": str(exc)})
         self.worker.submit(run)
-        return {"job_id": job_id}
+        return {"job_id": job_id, "kind": kind, "preview_only": preview_only}
 
 
 class Server(ThreadingHTTPServer):
@@ -128,8 +210,16 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 65536: raise ValueError("request must contain 1–65536 bytes")
             body = json.loads(self.rfile.read(length), parse_constant=lambda x: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
-            if urlsplit(self.path).path != "/api/run": return self.response(404, {"error": "unknown endpoint"})
-            self.response(202, self.server.backend.submit(body))
+            route = urlsplit(self.path).path
+            if route == "/api/source-preview": return self.response(202, self.server.backend.submit_source(body))
+            if route == "/api/validate": return self.response(200, self.server.backend.validate(body))
+            if route == "/api/export-plan":
+                try:
+                    return self.response(200, self.server.backend.export_plan(body))
+                except OSError:
+                    return self.response(500, {"error": "无法保存导出的方案，请检查本机磁盘空间与目录权限。"})
+            if route not in ("/api/run", "/api/preview"): return self.response(404, {"error": "unknown endpoint"})
+            self.response(202, self.server.backend.submit(body, preview_only=route == "/api/preview"))
         except (ValueError, KeyError, TypeError, UnicodeError) as exc: self.response(400, {"error": str(exc)})
 
     def do_HEAD(self): self.do_GET()
@@ -149,7 +239,20 @@ class Handler(BaseHTTPRequestHandler):
                 if len(parts) != 4: raise ValueError("invalid bundle path")
                 folder = self.server.backend.folder(parts[2]); name = parts[3]
                 allowed = {"manifest.json", "plan.json", "preview.json", "preview.bin", "verification.json", "current.hair", "rest.hair", "length_map.npz", "rod_state.npz", "material.json", "comparison.png"}
+                if parts[2].startswith("_preview_"):
+                    allowed = {"plan.json", "preview.json", "preview.bin"}
+                elif parts[2].startswith("_plan_"):
+                    allowed = {"plan.json"}
+                elif parts[2].startswith("_source_"):
+                    allowed = {"preview.json", "preview.bin"}
                 if name not in allowed: raise ValueError("file is not an exported bundle artifact")
+                if (not parts[2].startswith(("_preview_", "_source_"))
+                        and name not in {"plan.json", "manifest.json", "verification.json"}):
+                    manifest = io.read_json(folder / "manifest.json")
+                    verification = io.read_json(folder / "verification.json")
+                    if (not isinstance(manifest, dict) or manifest.get("status") != "ready"
+                            or not isinstance(verification, dict) or verification.get("passed") is not True):
+                        raise ValueError("complete bundle artifacts require a ready, independently checked result")
                 file = io.inside(folder, name)
             else:
                 file = io.inside(WEB, path.lstrip("/") or "index.html")
@@ -158,7 +261,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Type", types.get(file.suffix,"application/octet-stream"))
             self.send_header("Content-Length", str(file.stat().st_size)); self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
-            if urlsplit(self.path).query == "download=1": self.send_header("Content-Disposition", f'attachment; filename="{file.name}"')
+            if urlsplit(self.path).query == "download=1":
+                download_name = file.name
+                if path.startswith("/runs/_plan_") and file.name == "plan.json":
+                    asset_id = io.read_json(file).get("asset_id")
+                    if isinstance(asset_id, str) and re.fullmatch(r"[A-Za-z0-9_-]+", asset_id):
+                        download_name = asset_id + "-diy.json"
+                self.send_header("Content-Disposition", f'attachment; filename="{download_name}"')
             self.end_headers()
             if self.command != "HEAD":
                 with file.open("rb") as stream:

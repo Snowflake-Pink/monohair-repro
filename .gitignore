@@ -33,3 +33,4 @@ __pycache__/
 !/docs/handover/evidence/*.png
 !/docs/handover/evidence/*.jpg
 !/docs/handover/media/*.mp4
+!/docs/diy/evidence/*.jpg

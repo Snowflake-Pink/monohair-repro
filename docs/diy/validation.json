@@ -1,0 +1,208 @@
+{
+  "date": "2026-10-26",
+  "branch": "codex/diy-workbench",
+  "python": {
+    "tests": 484,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 102.203,
+    "command": "python -m pytest tests -q -p no:cacheprovider --basetemp .test_tmp_diy_delivery --junitxml runs/diy_20261026/tests_delivery.xml"
+  },
+  "node": {
+    "tests": 33,
+    "passed": 33,
+    "failed": 0,
+    "command": "node --test tests/operations/process.test.mjs tests/operations/diy.test.mjs tests/operations/diy-storage.test.mjs",
+    "log": "evidence/node_tests_33.txt"
+  },
+  "full_run": {
+    "path": "runs/operations/6e5de5f11b824fb183897af5e8f7ec56",
+    "status": "ready",
+    "total_strands": 173205,
+    "changed_length_strands": 32399,
+    "operations": [
+      {
+        "id": "back_cut",
+        "type": "cut_plane",
+        "elapsed_seconds": 16.500954200048,
+        "input_pose": "current",
+        "selected_strands": 55846,
+        "changed_strands": 21306,
+        "removed_length_m": 3136.176834489945,
+        "protected": 15164,
+        "unreachable": 0,
+        "no_intersection": 34540
+      },
+      {
+        "id": "back_perm",
+        "type": "perm",
+        "elapsed_seconds": 22.437201200053096,
+        "input_pose": "current",
+        "selected_strands": 55846,
+        "changed_strands": 39344,
+        "too_short": 16502,
+        "effective_setting": 0.6603393638738346,
+        "rod_curvature_m_inv": 62.50000000000001,
+        "rod_geometric_torsion_m_inv": 0.0,
+        "kinetics": {
+          "tau_set_s": 600.0,
+          "max_setting": 0.85,
+          "wash_decay_cycles": 20.0
+        },
+        "parameter_source": "assumed_demo_parameters",
+        "springback_model": "optional empirical curvature loss; not force-based rebound"
+      },
+      {
+        "id": "cut_length_1",
+        "type": "cut_length",
+        "elapsed_seconds": 12.633209699997678,
+        "input_pose": "current",
+        "selected_strands": 31654,
+        "changed_strands": 11093,
+        "removed_length_m": 2185.8571052045195,
+        "protected": 0,
+        "unreachable": 0,
+        "no_intersection": 0
+      }
+    ],
+    "verification": {
+      "schema_version": "1.0",
+      "passed": true,
+      "checks": {
+        "ready_manifest": true,
+        "output_hashes": true,
+        "source_asset_declaration": true,
+        "source_bust_hash": true,
+        "source_scalp_hash": true,
+        "source_hair_hash": true,
+        "topology": true,
+        "finite_fields": true,
+        "original_ids": true,
+        "state_offsets": true,
+        "state_field_shapes": true,
+        "nonempty_curves_preserved": true,
+        "roots_preserved": true,
+        "current_is_original_material_prefix": true,
+        "no_material_growth": true,
+        "monotone_material_coordinates": true,
+        "rest_edge_lengths_preserved": true,
+        "state_geometry_matches_hair": true,
+        "stored_rest_edge_lengths": true,
+        "length_map": true,
+        "no_model_calls": true
+      },
+      "total_strands": 173205,
+      "max_root_displacement_m": 0.0,
+      "max_source_prefix_error_m": 6.013172168306674e-08,
+      "max_material_growth_m": 0.0,
+      "max_edge_length_error_after_float32_m": 2.0756194822916726e-07,
+      "scope": "file integrity, source geometry, length and attachment invariants; not physical or experimental accuracy"
+    },
+    "files_rehashed": {
+      "current.hair": {
+        "bytes": 153237386,
+        "sha256": "896b72e3e4e27830a5a29c0ed34eea1f5d6f7abf9a9a45d64d6de4d428f696d4"
+      },
+      "length_map.npz": {
+        "bytes": 2803709,
+        "sha256": "b4185a6f6aabfffe93406cc2c2aeb4db80ce37ba808d0bea114247f716f585f8"
+      },
+      "material.json": {
+        "bytes": 286,
+        "sha256": "081e50267dcaf6cb58f083640e982f4f682225f287ec2d925423e852fcb22f73"
+      },
+      "plan.json": {
+        "bytes": 932,
+        "sha256": "72bd41083ce7a4b020f0ce859ba45e2146edc8fe1416bf46c2a65cdbe40a42e7"
+      },
+      "preview.bin": {
+        "bytes": 14870244,
+        "sha256": "355ad1cf59a137ee5cdbe981005eed36679aa9aa5f7a5d9667ad4a19f1c6e0e7"
+      },
+      "preview.json": {
+        "bytes": 3301,
+        "sha256": "ca4e76483993fba7595912b1e73a2f2e68483fb644d76b926287526cd5197890"
+      },
+      "rest.hair": {
+        "bytes": 153237386,
+        "sha256": "704ca449135e31d39e46fdf7a334bf3db6a2f0a3cf120ada360dcea1fb0c7ad9"
+      },
+      "rod_state.npz": {
+        "bytes": 454574102,
+        "sha256": "e213ede8715b017e476bc34d5a45480ded5555b8ed5d3dc45f08ee630d1dc724"
+      },
+      "step_01.npz": {
+        "bytes": 1587999,
+        "sha256": "6f6c467b7e97c85fe202761eb792fb2d03b53b85d2282d48a9162319c6550085"
+      },
+      "step_02.npz": {
+        "bytes": 1615522,
+        "sha256": "4262024fac148c4a5ec389768769e066cd7eab8727d36782d52179bdcbab1f98"
+      },
+      "step_03.npz": {
+        "bytes": 1509818,
+        "sha256": "829f549bad8054ed24ff36b29cd9cb23c7b407358ba8ac81518f28f546d54879"
+      }
+    }
+  },
+  "quick_preview_only": {
+    "path": "runs/operations/_preview_b8866886d93f4f18a96887c07ae26e61",
+    "files": [
+      "plan.json",
+      "preview.bin",
+      "preview.json"
+    ],
+    "full_geometry_or_verification_generated": false
+  },
+  "sample_plan_matches_full_run": true,
+  "browser_download_matches_sample_plan": true,
+  "browser_download_filename": "big_wavy1-diy.json",
+  "six_raw_assets_unchanged": [
+    {
+      "path": "assets/big_wavy1/connected_strands.hair",
+      "bytes": 172747502,
+      "sha256": "8eb42eeaafaeb53a4c2e8448a1aa6eeb96b7582de6a5a79a769c5814666b1e23"
+    },
+    {
+      "path": "assets/big_wavy1/bust_long_tsfm.obj",
+      "bytes": 3544040,
+      "sha256": "b0ba110df14ee2909134396d14f881f065a4b4fe38eb9e9d3e3a18f18e72f1b4"
+    },
+    {
+      "path": "assets/big_wavy1/scalp_tsfm.obj",
+      "bytes": 474466,
+      "sha256": "82ae2475b1f86412676b11e3a6079a32369b7962e25c73f45c4395933c63f355"
+    },
+    {
+      "path": "assets/short_curly1/connected_strands.hair",
+      "bytes": 65719176,
+      "sha256": "9ade121ccf9e9be32602a553777ad128d6b2b22f17dbe3305b680338de71a66a"
+    },
+    {
+      "path": "assets/short_curly1/bust_long_tsfm.obj",
+      "bytes": 4926016,
+      "sha256": "8e72a5705d597e9094a0fe2fb1eb3090beeeeff8c05a0cf235fb99088d715a97"
+    },
+    {
+      "path": "assets/short_curly1/scalp_tsfm.obj",
+      "bytes": 475260,
+      "sha256": "f94a75e737e56e7d109b1e39ae0374bbcf06fcbc7bc4410190f92f41907f2277"
+    }
+  ],
+  "source_sha256": {
+    "hair_ops/server.py": "c43bfd77f52fc28e64b510ce831d5e96bd6ad2f9b73bebeec1f47d070ad42415",
+    "hair_ops/web/app.js": "18b94d10433942e66cf03744570c1a5f955534858d42ff654b6bff090830d492",
+    "hair_ops/web/diy-core.mjs": "6ee9d16b640e02a6b2b7d09ddea4136bf9854cc826d7d49b5988c4bc49fa7e91",
+    "hair_ops/web/diy-storage.mjs": "466660eee0d21bcc6bdabe39d95f6c4480c9e54cd71f3f80fabd1e0b58696523",
+    "hair_ops/web/diy-editor.js": "0a3e5e0880ed907007a0237e29d99da9ae1ea229eddc76e36c7b1e5dcbf6e7c3",
+    "hair_ops/web/diy-workbench.js": "1195cc6030f80399a6ffafe2bc4e490d993176b45d4b303b4b5c860f37cdcc57",
+    "hair_ops/web/index.html": "484e350e864ff0f28b3624f4060ead368873d9b92448bf1ced680a30884bcc75",
+    "hair_ops/web/style.css": "604667c84a5400a08b1b47080f67eb66a2d24d4fc50dba3ed9cfecbc5f50b858"
+  },
+  "browser_observations": "browser_verification.json",
+  "model_calls": 0,
+  "api_called": false,
+  "physical_simulation": false,
+  "scope": "DIY interaction and real geometry output; process tools are illustrative animation, not physical simulation"
+}

@@ -1,0 +1,11 @@
+{
+  "run": "runs/operations/292f01c1b13e40a2a2bcfb87c976c5ea",
+  "total_strands": 173205,
+  "selected_strands": 4269,
+  "changed_selected_strands": 3833,
+  "unselected_strands_compared": 168936,
+  "unselected_geometry_changed": 0,
+  "comparison": "exact per-strand equality including point counts and coordinates",
+  "verification_passed": true,
+  "model_calls": 0
+}

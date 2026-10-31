@@ -1,0 +1,92 @@
+{
+  "version": "0.5",
+  "date": "2026-10-27",
+  "branch": "codex/diy-workbench",
+  "python": {
+    "tests": 531,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 109.576,
+    "junit": "runs/local_brush_20261027/tests.xml"
+  },
+  "node": {
+    "tests": 56,
+    "passed": 56,
+    "failed": 0,
+    "log": "evidence/node_tests_v05.txt"
+  },
+  "real_local_result": {
+    "run": "runs/operations/292f01c1b13e40a2a2bcfb87c976c5ea",
+    "total_strands": 173205,
+    "selected_strands": 4269,
+    "changed_selected_strands": 3833,
+    "unselected_strands_compared": 168936,
+    "unselected_geometry_changed": 0,
+    "comparison": "exact per-strand equality including point counts and coordinates",
+    "verification_passed": true,
+    "model_calls": 0
+  },
+  "full_result_verification": {
+    "schema_version": "1.0",
+    "passed": true,
+    "checks": {
+      "ready_manifest": true,
+      "output_hashes": true,
+      "source_asset_declaration": true,
+      "source_bust_hash": true,
+      "source_scalp_hash": true,
+      "source_hair_hash": true,
+      "topology": true,
+      "finite_fields": true,
+      "original_ids": true,
+      "state_offsets": true,
+      "state_field_shapes": true,
+      "nonempty_curves_preserved": true,
+      "roots_preserved": true,
+      "current_is_original_material_prefix": true,
+      "no_material_growth": true,
+      "monotone_material_coordinates": true,
+      "rest_edge_lengths_preserved": true,
+      "state_geometry_matches_hair": true,
+      "stored_rest_edge_lengths": true,
+      "length_map": true,
+      "no_model_calls": true
+    },
+    "total_strands": 173205,
+    "max_root_displacement_m": 0.0,
+    "max_source_prefix_error_m": 5.973881468193948e-08,
+    "max_material_growth_m": 0.0,
+    "max_edge_length_error_after_float32_m": 0.0,
+    "scope": "file integrity, source geometry, length and attachment invariants; not physical or experimental accuracy"
+  },
+  "all_output_hashes_rechecked": true,
+  "sample_plan_matches_run": true,
+  "raw_assets_unchanged": [
+    "assets/big_wavy1/connected_strands.hair",
+    "assets/big_wavy1/bust_long_tsfm.obj",
+    "assets/big_wavy1/scalp_tsfm.obj",
+    "assets/short_curly1/connected_strands.hair",
+    "assets/short_curly1/bust_long_tsfm.obj",
+    "assets/short_curly1/scalp_tsfm.obj"
+  ],
+  "browser_observations": "browser_verification_v05.json",
+  "source_sha256": {
+    "hair_ops/model.py": "15834bf3db1cedcb3989cfadbaab063687fb84fabd7707680c1ceb99e9d4f3cf",
+    "hair_ops/plan.schema.json": "2bde31bc1c559aabefee484b92b821cb644200e1725903eb171ebd4aba7bb24b",
+    "hair_ops/web/app.js": "3b8c3c53acf119fb1f03f119931e58f3fe6f56961bdaf32b18a70c011900374a",
+    "hair_ops/web/index.html": "3130f8e7e899a17d7dc2af5f2b333675576ed326e349992e3e03a952486a6e69",
+    "hair_ops/web/style.css": "47a71bd9b6c170b062ea617670ff1e4cca13a00d3c66a6f02b77a1c3f2f3fe49",
+    "hair_ops/web/diy-core.mjs": "cedd2c14ff048fe62a48c27f365aeae8ed0aa64d38c2d60cf67e6fe5133de9a7",
+    "hair_ops/web/diy-workbench.js": "34df7d08a972a019e1cc31d94f74a45d512cf18bb61e9c723bec49bcdf9b1fba",
+    "hair_ops/web/diy-storage.mjs": "c36ac0008de62b1d0b67ef9e7334930dbe6bcffd3ed1207ddfa17ec8a12e5543",
+    "hair_ops/web/diy-editor.js": "2901976ea2375c2247b0941e9cf7b12209fbba8ee007086c7f57fcfc482be27a",
+    "hair_ops/web/diy-inspect.mjs": "d7b5f41cbb30c04f1690d9756eeab280fddc749bf89d8f407f27c3b907505843",
+    "hair_ops/web/diy-inspector.js": "8ccf9f633ed0463840bd0d72150d16c63533ae9e390671f431a43cd248e5289b",
+    "hair_ops/web/diy-brush-stroke.mjs": "ab21971bc79ca9723bdda7d69cfd09e7344fe24308cec6b86a37397f7de8afcb",
+    "hair_ops/web/diy-local-brush.js": "9b6e1c45709c63df59e0abd918e62f7c613f695ee0b2dbe4bb5d8f411e396f95"
+  },
+  "model_calls": 0,
+  "physical_simulation_added": false,
+  "scope": "root-neighbourhood local selection through sampled reference curves; ordered union/subtract intersected with existing filters"
+}

@@ -113,4 +113,19 @@ def select(state, selection):
         if abs(end - start) >= 360 - 1e-9:
             span = 360.
         result &= (phi - start) % 360 < span
+    if "root_brush" in selection:
+        # A brush refers to original roots in working coordinates. Replaying
+        # the same stamps on the full asset and on display IDs therefore picks
+        # the same material, even after preceding cuts or rest-shape changes.
+        brush = np.zeros(state.count, dtype=bool)
+        for stamp in selection["root_brush"]:
+            delta = state.roots - np.asarray(stamp["center_mm"], dtype=float) / 1000
+            within = np.einsum("ij,ij->i", delta, delta) <= (stamp["radius_mm"] / 1000) ** 2
+            if stamp["mode"] == "add":
+                brush |= within
+            elif stamp["mode"] == "subtract":
+                brush &= ~within
+            else:
+                raise ValueError("unknown root brush mode")
+        result &= brush
     return result
