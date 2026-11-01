@@ -18,7 +18,7 @@ test('all operation factories have distinct legal IDs and readable descriptions'
     for(let n=0;n<2;n++)operations.push(createOperation(type,operations));
     assert.ok(OP_DESCRIPTIONS[type].length>10);
   }
-  assert.equal(new Set(operations.map(op=>op.id)).size,10);
+  assert.equal(new Set(operations.map(op=>op.id)).size,12);
   assert.deepEqual(validateDIYPlan(plan(operations),['big_wavy1']),plan(operations));
   const lifted=operations.find(op=>op.type==='cut_lifted');
   assert.deepEqual(lifted.guide,{type:'plane',point_mm:[210,0,0],normal:[1,0,0]});

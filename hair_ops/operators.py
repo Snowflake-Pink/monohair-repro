@@ -7,6 +7,7 @@ import math
 import numpy as np
 
 from . import io
+from .appearance import hex_to_linear, initial_colors
 from .geometry import (arclength, helix_parameters, interpolate, normal_to,
                        perm_batch, truncate_pair, unit)
 from .model import select
@@ -193,8 +194,27 @@ def _perm(state, operation, mask, plan_dir, progress):
     return result
 
 
+def _dye(state, operation, mask):
+    target = hex_to_linear(operation["color"])
+    strength = operation.get("strength", 1.)
+    if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not math.isfinite(strength) or not 0 <= strength <= 1:
+        raise ValueError("dye strength must be between 0 and 1")
+    if state.colors_linear is None:
+        state.colors_linear = initial_colors(state.config, state.count)
+    ids = np.flatnonzero(mask)
+    before = state.colors_linear[ids].copy()
+    after = (before * (1 - strength) + target * strength).astype("<f4")
+    changed = ids[np.any(np.abs(after - before) > 1e-7, axis=1)]
+    state.colors_linear[ids] = after
+    return {"selected_strands": len(ids), "changed_strands": len(changed), "changed_ids": changed.tolist(),
+            "color": operation["color"].lower(), "strength": strength, "color_space": "linear_srgb",
+            "appearance_model": "whole_strand_color_blend; not pigment or bleaching chemistry"}
+
+
 def execute(state, operation, plan_dir, progress=None):
     mask = select(state, operation.get("selection", {}))
+    if operation["type"] == "dye":
+        return _dye(state, operation, mask)
     if operation["type"] == "perm":
         return _perm(state, operation, mask, plan_dir, progress)
     return _cut(state, operation, mask, plan_dir)

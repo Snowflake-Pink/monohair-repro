@@ -1,4 +1,5 @@
 // One operation's visual editor. Plans, history and persistence belong to app.js.
+import {DYE_SWATCHES} from './hair-color.mjs';
 const clone = value => JSON.parse(JSON.stringify(value));
 const REGIONS = [['all', '整顶头发'], ['front', '前区'], ['back', '后区'], ['left', '左区'], ['right', '右区']];
 const GUIDES = {
@@ -16,7 +17,7 @@ function element(tag, text, className) {
   return node;
 }
 
-export function renderOperationEditor(container, operation, onChange) {
+export function renderOperationEditor(container, operation, onChange, {onPreview}={}) {
   let current = clone(operation);
   container.replaceChildren();
   const error = element('p', '', 'editor-error');
@@ -143,6 +144,34 @@ export function renderOperationEditor(container, operation, onChange) {
     button(regionSection, '清除额外筛选，只按区域选择', () => commit(next => {
       next.selection = {regions: [...(next.selection?.regions || ['all'])]};
     }, null, true));
+  }
+
+  if(current.type==='dye') {
+    const group=section('选择发色'),row=element('div',undefined,'dye-color-row');group.append(row);
+    const pickerLabel=element('label','调色盘'),picker=element('input');picker.type='color';picker.value=current.color;picker.id='dye-color';picker.setAttribute('aria-label','染发调色盘');pickerLabel.append(picker);row.append(pickerLabel);
+    const hexLabel=element('label','颜色代码'),hex=element('input');hex.type='text';hex.value=current.color.toUpperCase();hex.pattern='#[0-9a-fA-F]{6}';hex.required=true;hex.maxLength=7;hex.setAttribute('aria-label','染发颜色代码');hexLabel.append(hex);row.append(hexLabel);
+    const swatches=element('div',undefined,'dye-swatches');swatches.setAttribute('role','group');swatches.setAttribute('aria-label','常用发色');group.append(swatches);
+    const items=[];
+    function syncColor(value){picker.value=value;hex.value=value.toUpperCase();for(const [b,color] of items)b.setAttribute('aria-pressed',String(color===value.toLowerCase()));}
+    function acceptColor(value,input){
+      if(!/^#[0-9a-fA-F]{6}$/.test(value)){showError(new Error('请输入完整的 #RRGGBB 颜色代码。'),input);return;}
+      hex.setCustomValidity('');picker.setCustomValidity('');
+      commit(next=>{next.color=value.toLowerCase();},input,false,()=>syncColor(current.color));
+    }
+    for(const [name,color] of DYE_SWATCHES){const b=button(swatches,name,()=>acceptColor(color,hex));b.style.setProperty('--swatch',color);b.setAttribute('aria-label',`${name} ${color}`);b.title=`${name} ${color}`;items.push([b,color]);}
+    picker.addEventListener('input',()=>{syncColor(picker.value);onPreview?.({...clone(current),color:picker.value});});
+    picker.addEventListener('change',()=>acceptColor(picker.value,picker));
+    picker.addEventListener('blur',()=>onPreview?.(current));
+    hex.addEventListener('input',()=>hex.setCustomValidity(''));
+    hex.addEventListener('change',()=>acceptColor(hex.value.trim(),hex));syncColor(current.color);
+    const strengthLabel=element('label','染色强度'),strength=element('input'),amount=element('output');
+    strength.type='range';strength.min='0';strength.max='100';strength.step='1';strength.value=String(Math.round((current.strength??1)*100));strength.id='dye-strength';strength.setAttribute('aria-label','染色强度');amount.textContent=strength.value+'%';amount.setAttribute('aria-live','polite');strengthLabel.append(strength,amount);group.append(strengthLabel);
+    strength.addEventListener('input',()=>{amount.textContent=strength.value+'%';onPreview?.({...clone(current),strength:Number(strength.value)/100});});
+    strength.addEventListener('change',()=>commit(next=>{next.strength=Number(strength.value)/100;},strength));
+    strength.addEventListener('blur',()=>onPreview?.(current));
+    hint(group,'先用画笔添加／减去选发束，再选颜色，模型会即时试色。也可直接按前、后、左、右区染发。');
+    hint(group,'整根选中发束上色；强度 0% 保持原色，100% 使用所选颜色。添加多步染发可做不同颜色的挑染。');
+    return;
   }
 
   function cutProtection(parent = container, withJitter = true) {

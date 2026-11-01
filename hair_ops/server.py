@@ -238,7 +238,7 @@ class Handler(BaseHTTPRequestHandler):
                 parts = path.split("/")
                 if len(parts) != 4: raise ValueError("invalid bundle path")
                 folder = self.server.backend.folder(parts[2]); name = parts[3]
-                allowed = {"manifest.json", "plan.json", "preview.json", "preview.bin", "verification.json", "current.hair", "rest.hair", "length_map.npz", "rod_state.npz", "material.json", "comparison.png"}
+                allowed = {"manifest.json", "plan.json", "preview.json", "preview.bin", "verification.json", "current.hair", "rest.hair", "length_map.npz", "rod_state.npz", "material.json", "strand_colors.npz", "comparison.png"}
                 if parts[2].startswith("_preview_"):
                     allowed = {"plan.json", "preview.json", "preview.bin"}
                 elif parts[2].startswith("_plan_"):

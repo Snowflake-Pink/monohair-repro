@@ -1,7 +1,7 @@
 /** Browser-independent DIY plan editing. The Python schema remains authoritative. */
 export const OP_LABELS = Object.freeze({
   cut_plane: '平面修剪', cut_lifted: '提拉剪发', cut_length: '按长度修剪',
-  thin: '局部打薄', perm: '卷杠烫发',
+  thin: '局部打薄', perm: '卷杠烫发', dye: '画笔染发',
 });
 export const OP_DESCRIPTIONS = Object.freeze({
   cut_plane: '设置参考剪线，修短越过剪线的发尾；可以加一点长短差。',
@@ -9,6 +9,7 @@ export const OP_DESCRIPTIONS = Object.freeze({
   cut_length: '从发根沿着发丝量长度，只剪掉超出的部分。',
   thin: '按固定种子挑出一部分发丝剪短，让你比较发量分布的变化。',
   perm: '设置卷杠大小、方向和作用范围，观察发尾静止卷曲的变化。',
+  dye: '用画笔或分区选中发束，选择发色并即时试色；颜色随方案保存。',
 });
 export const REGION_LABELS = Object.freeze({all:'全头', front:'前区', back:'后区', left:'左区', right:'右区'});
 export const MAX_DIY_PLAN_BYTES = 60 * 1024;
@@ -25,9 +26,11 @@ const NUMBER_FIELDS = {
   time_s:[0,14400], washes:[0,1000,true], tau_set_s:[.01,1e7], max_setting:[0,1],
   wash_decay_cycles:[.01,1e6], springback_fraction:[0,.95], transition_mm:[0,100],
   root_protect_mm:[0,1000], step_mm:[.1,5],
+  strength:[0,1],
 };
 const COMMON = ['id','type','selection','min_keep_length_mm','jitter_mm','seed'];
 const OP_FIELDS = {
+  dye:['id','type','selection','color','strength'],
   cut_plane:[...COMMON,'height_below_nose_mm','slope','guide','pose'],
   cut_lifted:[...COMMON,'elevation_deg','overdirection_deg','guide'],
   cut_length:[...COMMON,'length_mm','length_map'],
@@ -138,6 +141,7 @@ export function validateDIYPlan(plan, allowedAssetIds) {
     for (const [key,range] of Object.entries(NUMBER_FIELDS)) if (own(op,key)) number(op[key],range[0],range[1],`${label}的 ${key}`,range[2]);
     if (own(op,'selection')) validateSelection(op.selection, label);
     if (own(op,'guide')) validateGuide(op.guide,op.type==='cut_lifted');
+    if (op.type==='dye' && (typeof op.color!=='string'||!/^#[0-9a-fA-F]{6}$/.test(op.color))) fault('染发颜色需要 #RRGGBB 格式，例如 #a78bfa。');
     if (op.type==='cut_plane') {
       if (own(op,'guide') === own(op,'height_below_nose_mm') || (own(op,'guide') && own(op,'slope'))) fault(`${label}应选基准高度或显式引导平面，不能混用。`);
       if (own(op,'pose')) oneOf(op.pose,['current','rest_preview'],'剪切姿态');
@@ -178,6 +182,7 @@ function nextId(type, operations) {
 export function createOperation(type, existingOperations=[]) {
   if (!own(OP_LABELS,type)) fault('不支持这种剪烫操作。');
   const base={id:nextId(type,existingOperations),type,selection:{regions:['all']}};
+  if (type==='dye') return {...base,color:'#a78bfa',strength:1};
   if (type==='perm') return {...base,rod_diameter_mm:24,wrap:'planar',pitch_mm:0,handedness:1,direction:'inward',time_s:900,washes:0,zone:{from_tip_mm:70},root_protect_mm:30,transition_mm:10,tau_set_s:600,max_setting:.85,wash_decay_cycles:20,springback_fraction:0,step_mm:2};
   const cut={...base,min_keep_length_mm:30,jitter_mm:0,seed:7};
   if (type==='cut_plane') return {...cut,height_below_nose_mm:85,slope:0};
@@ -292,6 +297,7 @@ function regionSummary(op) {
 export function operationSummary(op) {
   if(!op || !own(OP_LABELS,op.type)) return '请选一个剪烫操作。';
   const area=regionSummary(op);let detail='';
+  if(op.type==='dye')detail=`${op.color.toUpperCase()} · 强度 ${show((op.strength??1)*100)}%`;
   if(op.type==='cut_plane') detail=op.guide?'沿指定引导平面修剪':`剪线基准 ${show(op.height_below_nose_mm)} mm`;
   if(op.type==='cut_lifted') detail=op.guide?.type==='stationary'?'梳向固定引导点':`提拉 ${show(op.elevation_deg??90)}° · 偏移 ${show(op.overdirection_deg??0)}°`;
   if(op.type==='cut_length') detail=`沿发丝保留 ${show(op.length_mm)} mm`;

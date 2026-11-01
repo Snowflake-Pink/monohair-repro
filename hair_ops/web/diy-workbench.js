@@ -6,7 +6,8 @@ import {renderOperationEditor} from './diy-editor.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const keyboardOwners = new WeakMap();
-const presets = {cut_and_tip_perm:['一刀齐 + 发尾平卷','先把越过剪线的头发修短，再把发尾卷起来。'],
+const combinedIds=['cut_perm_dye','short_curly_cut_perm_dye'];
+const presets = {cut_perm_dye:['剪 → 烫 → 染 · 完整流程','同一份头发依次齐剪、发尾烫、局部挑染，生成后可从头连续重放三个过程。'],short_curly_cut_perm_dye:['短卷发 · 剪 → 烫 → 染','保留同一份方案里的修剪、烫发和染发步骤，连续回放。'],diy_local_dye:['仅染发示例：后区雾紫','这份模板只有染发。要保留已有剪烫步骤，请在当前方案中追加染发。'],cut_and_tip_perm:['一刀齐 + 发尾平卷','先把越过剪线的头发修短，再把发尾卷起来。'],
   lift_and_spiral:['右区提拉 + 螺旋卷','提起右侧发束剪切，再做沿卷杠推进的螺旋卷。'],
   back_only:['仅后区剪烫','只处理后面的头发，前面与两侧保持原样。'],
   uniform_layer:['等保留长度','从发根沿着发丝量，保留相同的目标长度。'],
@@ -22,12 +23,13 @@ const fingerprint = value => JSON.stringify(value, function(key, item) {
 
 /** User-owned drafts are separate from whichever result the viewer is showing. */
 export class DIYWorkbench {
-  constructor(container, {onRun, onStatus, validateRemote, exportRemote, onDraftChange, onInspect}) {
+  constructor(container, {onRun, onStatus, validateRemote, exportRemote, onDraftChange, onInspect, onColorPreview}) {
     this.container=container;this.onRun=onRun;this.onStatus=onStatus;this.validateRemote=validateRemote;this.exportRemote=exportRemote;
     this.onDraftChange=onDraftChange;this.onInspect=onInspect;
+    this.onColorPreview=onColorPreview;
     this.sessions=new Map();this.busy=false;this.jsonDirty=false;this.displayed=null;
     container.innerHTML=`<div class="controls-scroll">
-      <div class="eyebrow">自主 DIY / 有序剪烫</div><h1>自己安排每一步。</h1>
+      <div class="eyebrow">自主 DIY / 剪 · 烫 · 染</div><h1>自己安排每一步。</h1>
       <p class="intro">选区域、调参数，先快速看效果，满意后再生成完整头发。</p>
       <label>头发资产<select id="asset" aria-label="头发资产"></select></label>
       <label>从一个方案开始<select id="preset" aria-label="手写方案模板"></select></label>
@@ -82,6 +84,28 @@ export class DIYWorkbench {
     if((assetId!==undefined&&assetId!==this.activeAsset)||(operationId!==undefined&&operationId!==this.session.selected))throw new Error('绘制期间切换了头发或步骤，这次笔画未保存，请在当前步骤重新绘制。');
     this.commit(setOperationRootBrush(this.plan,this.session.selected,stamps),this.session.selected);
   }
+  async appendStep(type) {
+    this.guard();const snapshot=this.draftSnapshot(),next=addOperation(this.plan,type),op=next.operations.at(-1);
+    op.selection=clone(snapshot.operation.selection||{regions:['all']});
+    this.commit(next,op.id);await this.requestEditView();
+  }
+  async inspectOperation(id) {
+    this.guard();if(!this.plan.operations.some(op=>op.id===id))throw new Error('这一步已经移除。');
+    this.session.selected=id;this.render();await this.requestEditView();
+  }
+  get combinedExample(){return this.catalog?.presets.find(item=>item.plan.asset_id===this.activeAsset&&combinedIds.includes(item.id));}
+  async loadCombinedExample() {
+    this.guard();const example=this.combinedExample;
+    if(!example)throw new Error('这顶头发没有完整示例，可用追加按钮安排剪、烫、染步骤。');
+    this.session.template=example.id;this.commit(example.plan,example.plan.operations[0].id);this.renderTemplates();await this.requestEditView();
+  }
+  async openDye({add=false}={}) {
+    this.guard();const snapshot=this.draftSnapshot();
+    if(add||snapshot.operation.type!=='dye')await this.appendStep('dye');
+    else await this.requestEditView();
+    const scroller=this.container.querySelector('.controls-scroll'),palette=this.container.querySelector('.dye-color-row');
+    if(scroller&&palette)scroller.scrollTo({top:scroller.scrollTop+palette.getBoundingClientRect().top-scroller.getBoundingClientRect().top-8,behavior:'auto'});
+  }
   clearRootBrush(){this.setRootBrush([]);}
   useRegionSelection(){
     this.guard();this.commit(clearOperationRootBrushFilter(this.plan,this.session.selected),this.session.selected);
@@ -102,8 +126,7 @@ export class DIYWorkbench {
     let active=this.assets[0];try{const saved=window.localStorage.getItem('hair-ops.diy.active.v1');if(this.assets.includes(saved))active=saved;}catch{}
     this.switchAsset(active);
   }
-  templates(asset){return this.catalog.presets.filter(x=>x.plan.asset_id===asset).sort((a,b)=>
-    Number(['cut_and_tip_perm','short_curly_cut_perm'].includes(b.id))-Number(['cut_and_tip_perm','short_curly_cut_perm'].includes(a.id)));}
+  templates(asset){const priority=id=>combinedIds.includes(id)?2:Number(['cut_and_tip_perm','short_curly_cut_perm'].includes(id));return this.catalog.presets.filter(x=>x.plan.asset_id===asset).sort((a,b)=>priority(b.id)-priority(a.id));}
   switchAsset(asset){
     if(!this.assets.includes(asset))throw new Error('该方案的头发资产尚未安装。');
     const old=this.activeAsset;
@@ -145,7 +168,7 @@ export class DIYWorkbench {
     this.$('operation-list').replaceChildren(...rowList);this.$('step-count').textContent=`${plan.operations.length} / 32`;
     this.$('edit-step-title').textContent=`第 ${index+1} 步 · ${OP_LABELS[selected.type]}`;this.$('operation-type').value=selected.type;
     const editor=this.$('operation-editor'),open=[...editor.querySelectorAll('details')].map((el,i)=>el.open?i:-1);
-    renderOperationEditor(editor,selected,changed=>this.editOperation(changed));
+    renderOperationEditor(editor,selected,changed=>this.editOperation(changed),{onPreview:operation=>this.onColorPreview?.(operation)});
     [...editor.querySelectorAll('details')].forEach((el,i)=>{if(open.includes(i))el.open=true;});
     this.$('step-up').disabled=index===0;this.$('step-down').disabled=index===plan.operations.length-1;
     this.$('step-delete').disabled=plan.operations.length===1;this.$('step-add').disabled=plan.operations.length>=32;this.$('step-copy').disabled=plan.operations.length>=32;
@@ -225,7 +248,7 @@ export class DIYWorkbench {
     this.$('preset').onchange=this.safe(()=>{this.guard();const item=this.catalog.presets.find(x=>x.id===this.$('preset').value);if(!item){this.session.template='__diy';this.renderTemplates();return;}this.session.template=item.id;this.commit(item.plan,item.plan.operations[0].id);this.renderTemplates();});
     click('diy-reset',()=>{const item=this.catalog.presets.find(x=>x.id===this.session.template);if(item)this.commit(item.plan,item.plan.operations[0].id);});
     for(const action of ['undo','redo'])click('diy-'+action,()=>{this.guard();this.session.history[action]();this.clearError();this.render();this.persist();});
-    click('step-add',()=>{const next=addOperation(this.plan,this.$('add-type').value);this.commit(next,next.operations.at(-1).id);});
+    click('step-add',()=>{if(this.$('add-type').value==='dye')return this.openDye({add:true});const next=addOperation(this.plan,this.$('add-type').value);this.commit(next,next.operations.at(-1).id);});
     click('step-delete',()=>this.commit(removeOperation(this.plan,this.session.selected)));
     click('step-copy',()=>{const before=new Set(this.plan.operations.map(x=>x.id)),next=duplicateOperation(this.plan,this.session.selected);this.commit(next,next.operations.find(x=>!before.has(x.id)).id);});
     click('step-up',()=>this.commit(moveOperation(this.plan,this.session.selected,-1)));click('step-down',()=>this.commit(moveOperation(this.plan,this.session.selected,1)));
@@ -233,7 +256,7 @@ export class DIYWorkbench {
       const next=createOperation(this.$('operation-type').value,plan.operations);next.id=previous.id;
       // A type change deliberately replaces type-specific fields; undo restores them.
       next.selection=clone(previous.selection||{regions:['all']});
-      if(next.type!=='perm'&&previous.type!=='perm')for(const key of ['min_keep_length_mm','jitter_mm','seed'])if(key in previous)next[key]=previous[key];
+      if(!['perm','dye'].includes(next.type)&&!['perm','dye'].includes(previous.type))for(const key of ['min_keep_length_mm','jitter_mm','seed'])if(key in previous)next[key]=previous[key];
       plan.operations[index]=next;this.commit(plan,next.id);
     });
     this.$('plan').oninput=()=>{this.jsonDirty=true;this.lockJson(true);this.refreshStatus();};

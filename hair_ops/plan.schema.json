@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "C haircut and perm operation sequence v1",
+  "title": "C haircut, perm and dye operation sequence v1",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -742,6 +742,83 @@
               "type",
               "rod_diameter_mm",
               "time_s"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "type": {
+                "const": "dye"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "front",
+                        "back",
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "strand_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uniqueItems": true
+                  },
+                  "root_height_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "azimuth_deg": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "root_brush": {
+                    "$ref": "#/$defs/root_brush"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "color"
             ],
             "additionalProperties": false
           }

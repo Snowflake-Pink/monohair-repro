@@ -10,6 +10,7 @@ import time
 import numpy as np
 
 from . import io
+from .appearance import BASE_HAIR_COLOR
 from .geometry import arclength, curvature_fields, edge_lengths as get_edge_lengths, interpolate
 from .model import load_asset
 from .operators import execute
@@ -82,11 +83,17 @@ def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, 
         source_s = np.concatenate(state.material_s)
         keep_lengths = state.lengths()
         io.save_json(out / "material.json", {"schema_version": "1.0", "units": "SI",
+                     "strand_colors": "strand_colors.npz", "color_space": "linear_srgb",
                      "radius_m": plan.get("material", {}).get("radius_um", 35) * 1e-6,
                      "young_modulus_pa": plan.get("material", {}).get("young_gpa", 3) * 1e9,
                      "density_kg_m3": plan.get("material", {}).get("density_kg_m3", 1300),
                      "provenance": plan.get("material", {}).get("provenance", "assumed_demo; not inferred from video"),
                      "material_twist": "unmeasured; geometric torsion is not an identified material twist"})
+        np.savez_compressed(out / "strand_colors.npz", strand_ids=np.arange(state.count, dtype=np.int64),
+                            colors_linear_rgb=state.colors_linear.astype("<f4"))
+        manifest["appearance"] = {"schema_version": "1.0", "file": "strand_colors.npz", "color_space": "linear_srgb",
+                                  "base_color": state.config.get("base_color_hex", BASE_HAIR_COLOR),
+                                  "model": "whole_strand_appearance; not pigment or bleaching chemistry"}
         np.savez_compressed(out / "rod_state.npz", positions_m=current_work.astype("<f4"), rest_positions_m=rest_work.astype("<f4"),
                             offsets=offsets, strand_ids=np.arange(state.count, dtype=np.int64), material_s_m=source_s,
                             rest_edge_lengths_m=edge_lengths.astype("<f4"), rest_curvature_m_inv=curvature.astype("<f4"),
@@ -205,6 +212,30 @@ def verify_bundle(bundle, *, asset_config=None, root=None):
             and np.max(np.abs(lengths["keep_lengths_m"]-measured), initial=0) <= 3e-6
             and np.max(np.abs(lengths["original_lengths_m"]-original_measured), initial=0) <= 1e-8)
     checks["no_model_calls"] = manifest.get("model_calls") == 0 and manifest.get("api_called") is False
+    # Old bundles have no appearance field; dye plans must always carry colors.
+    plan = io.read_json(bundle / "plan.json")
+    if "appearance" in manifest or any(op["type"] == "dye" for op in plan["operations"]):
+        appearance = manifest.get("appearance", {})
+        checks["appearance_declared"] = (appearance.get("file") == "strand_colors.npz"
+                                          and appearance.get("color_space") == "linear_srgb"
+                                          and "strand_colors.npz" in manifest["files"])
+        if checks["appearance_declared"]:
+            with np.load(bundle / "strand_colors.npz", allow_pickle=False) as colors:
+                rgb = colors["colors_linear_rgb"]
+                checks["appearance_colors"] = (set(colors.files) == {"strand_ids", "colors_linear_rgb"}
+                    and np.array_equal(colors["strand_ids"], np.arange(len(offsets)-1))
+                    and rgb.shape == (len(offsets)-1, 3) and rgb.dtype.kind == "f"
+                    and np.isfinite(rgb).all() and np.all((rgb >= 0) & (rgb <= 1)))
+                descriptor = io.read_json(bundle / "preview.json")
+                arrays = descriptor["arrays"]; stage = descriptor["stages"][-1]
+                if "colors" not in stage:
+                    checks["appearance_preview"] = False
+                else:
+                    raw = (bundle / "preview.bin").read_bytes()
+                    def array(name):
+                        spec = arrays[name]
+                        return np.frombuffer(raw, spec["dtype"], offset=spec["byte_offset"], count=int(np.prod(spec["shape"]))).reshape(spec["shape"])
+                    checks["appearance_preview"] = np.array_equal(array(stage["colors"]), rgb[array("strand_ids")])
     checks = {key: bool(value) for key, value in checks.items()}
     return {"schema_version": "1.0", "passed": all(checks.values()), "checks": checks,
             "total_strands": len(offsets)-1, "max_root_displacement_m": root_error,

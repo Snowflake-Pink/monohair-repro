@@ -1,10 +1,12 @@
 import * as THREE from './vendor/three.module.js';
 import {REGION_ORDER,selectedSamples,referencePlane,curveLengths,pointAtLength,zoneInterval,closestScreenSegment} from './diy-inspect.mjs';
+import {referenceColors,stageColors,pointColors} from './hair-color.mjs';
 
 const free=object=>{object.traverse(node=>{node.geometry?.dispose();node.material?.dispose();});object.removeFromParent();};
-function lines(points,indices,color,opacity=1) {
+function lines(points,indices,color,opacity=1,colors) {
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(points,3));geometry.setIndex(indices);
-  return new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}));
+  if(colors)geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  return new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color,vertexColors:!!colors,transparent:true,opacity,depthWrite:false}));
 }
 function projectPoints(points,matrix,width,height) {
   const projected=new Float64Array(points.length/3*4),e=matrix.elements;
@@ -52,15 +54,17 @@ export class DIYInspector {
     this.descriptor=descriptor;this.arrays=arrays;this.owner=[];this.projectionCache=null;
     const stage=descriptor.stages[0],points=arrays[stage.current],offsets=arrays[stage.offsets],indices=[];
     for(let i=0;i<offsets.length-1;i++)for(let j=offsets[i];j<offsets[i+1]-1;j++){indices.push(j,j+1);this.owner.push(i);}
-    this.base=lines(points,indices,0xaaa18e,.3);this.root.add(this.base);
+    this.base=lines(points,indices,0xffffff,.8,pointColors(stageColors(stage,arrays,arrays.strand_ids.length),offsets));this.root.add(this.base);
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(arrays.bust_v,3));geometry.setIndex(new THREE.BufferAttribute(arrays.bust_f,1));geometry.computeVertexNormals();
     this.bust=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x738385,roughness:.84,side:THREE.DoubleSide}));this.root.add(this.bust);
     this.bounds=new THREE.Box3().setFromArray(points);this.center=this.bounds.getCenter(new THREE.Vector3());
   }
-  setOperation(operation,{showGuides=true,showSelection=true}={}) {
+  setOperation(operation,{showGuides=true,showSelection=true,operations=[operation]}={}) {
     if(!this.descriptor||!operation)return null;
     if(this.highlight)free(this.highlight);for(const child of [...this.guides.children])free(child);
     const d=this.descriptor,a=this.arrays,s=d.stages[0],points=a[s.current],offsets=a[s.offsets];
+    const dye=operation.type==='dye',colors=this.base.geometry.attributes.color;
+    pointColors(referenceColors(d,a,operations),offsets,colors.array);colors.needsUpdate=true;
     const selected=selectedSamples(d,a,operation.selection),indices=[],markers=[],zoneLines=[];
     for(const i of selected) {
       const start=offsets[i],end=offsets[i+1];
@@ -76,8 +80,8 @@ export class DIYInspector {
         }
       }
     }
-    this.highlight=lines(points,indices,0x91e6c6,.95);this.highlight.visible=showSelection;this.root.add(this.highlight);
-    this.base.material.opacity=showSelection?.25:.8;
+    this.highlight=lines(points,indices,dye?0xffffff:0x91e6c6,.95,dye?colors.array:undefined);this.highlight.visible=showSelection;this.root.add(this.highlight);
+    this.base.material.opacity=dye?.9:showSelection?.25:.8;
     const plane=referencePlane(operation,d.nose_z_m);
     if(plane) {
       const normal=new THREE.Vector3(...plane.normal),anchor=new THREE.Vector3(...plane.point);
@@ -92,6 +96,7 @@ export class DIYInspector {
     this.guides.visible=showGuides;
     let hint=operation.type==='cut_plane'?'半透明平面是参考剪线；实际剪口在预览后计算。':operation.type==='cut_lifted'?'平面是提拉引导面，提起后的实际剪口请看过程预览。':operation.type==='cut_length'?'橙点是原始发丝上的保留弧长参考；发尾变化将在执行时计算。':operation.type==='perm'?'橙色段是原始发丝上的作用区间；卷曲与过渡请看过程预览。':'高亮是候选区域；实际随机打薄数量在执行时确定。';
     if(operation.guide?.type==='stationary')hint='使用固定引导点；提拉和实际剪口请看过程预览。';
+    if(dye)hint='即时试色：画笔选中的发束整根上色。颜色随方案保存，执行后可回放并与原色对比。';
     return {selected:selected.length,total:a.strand_ids.length,hint};
   }
   pickRegion(pointer,camera) {

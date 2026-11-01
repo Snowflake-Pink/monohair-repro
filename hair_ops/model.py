@@ -7,6 +7,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import io
+from .appearance import initial_colors
 from .geometry import arclength, unit
 
 REGIONS = ("right", "back", "left", "front")
@@ -30,6 +31,7 @@ class HairState:
     config_path: Path
     config: dict
     inputs: dict
+    colors_linear: np.ndarray | None = None
 
     @property
     def count(self):
@@ -87,7 +89,8 @@ def load_asset(config_path, root):
     labels[~nonempty] = -1
     return HairState(curves, list(curves), [arclength(q) for q in curves], roots, root_normals,
                      distances, labels, center, shift, bust, bf, nose_z, inputs["hair"], config_path, cfg,
-                     {k: {"path": str(v), "sha256": hashes[k]} for k, v in inputs.items()})
+                     {k: {"path": str(v), "sha256": hashes[k]} for k, v in inputs.items()},
+                     initial_colors(cfg, len(curves)))
 
 
 def select(state, selection):

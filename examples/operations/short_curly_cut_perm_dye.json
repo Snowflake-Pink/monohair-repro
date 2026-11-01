@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "short_curly1",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {
+      "id": "trim",
+      "type": "cut_plane",
+      "height_below_nose_mm": 85,
+      "slope": 0,
+      "min_keep_length_mm": 20
+    },
+    {
+      "id": "tips",
+      "type": "perm",
+      "rod_diameter_mm": 18,
+      "time_s": 900,
+      "zone": {
+        "from_tip_mm": 35
+      },
+      "root_protect_mm": 30,
+      "transition_mm": 8
+    },
+    {
+      "id": "finish_color",
+      "type": "dye",
+      "color": "#a78bfa",
+      "strength": 1,
+      "selection": {
+        "regions": [
+          "front"
+        ]
+      }
+    }
+  ]
+}

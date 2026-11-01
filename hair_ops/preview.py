@@ -7,6 +7,7 @@ import copy
 import numpy as np
 
 from . import io
+from .appearance import initial_colors, linear_to_srgb
 
 
 def build_source_preview(asset_config, out, *, root, preview_strands=2500):
@@ -58,7 +59,8 @@ def snapshot(state, ids, label):
     rest, rest_off = io.pack([state.rest[i] for i in ids])
     assert np.array_equal(offsets, rest_off)
     return {"label": label, "current": io.working(current, state.shift).astype("<f4"),
-            "rest": io.working(rest, state.shift).astype("<f4"), "offsets": offsets.astype("<u4")}
+            "rest": io.working(rest, state.shift).astype("<f4"), "offsets": offsets.astype("<u4"),
+            "colors_linear": (state.colors_linear if state.colors_linear is not None else initial_colors(state.config, state.count))[ids].copy()}
 
 
 def export_preview(out, state, ids, stages, *, source_only=False):
@@ -80,13 +82,15 @@ def export_preview(out, state, ids, stages, *, source_only=False):
             current = add(f"s{i}_current", stage["current"])
             rest = current if np.array_equal(stage["current"], stage["rest"]) else add(f"s{i}_rest", stage["rest"])
             offsets = add(f"s{i}_offsets", stage["offsets"])
-            records.append({"label": stage["label"], "current": current, "rest": rest, "offsets": offsets})
+            colors = add(f"s{i}_colors", stage["colors_linear"].astype("<f4"))
+            records.append({"label": stage["label"], "current": current, "rest": rest, "offsets": offsets, "colors": colors})
     io.save_json(out / "preview.json", {"schema_version": "1.0", "asset_id": state.config["asset_id"],
                  "geometry": "preview.bin", "arrays": arrays, "stages": records,
                  "displayed_strands": len(ids), "total_strands": state.count,
                  "coordinate_system": "blender_z_up_centered_v1", "units": "m",
                  "nose_z_m": state.nose_z, "region_center_m": state.region_center.tolist(),
                  "source_only": source_only,
+                 "color_space": "linear_srgb",
                  "interpretation": "rest geometry preview; no gravity, contact or elastic relaxation solved"})
 
 
@@ -115,7 +119,8 @@ def render_summary(bundle, destination=None):
         q, off = array(stages[idx]["rest"]), array(stages[idx]["offsets"])
         lines = [q[off[i]:off[i+1]] for i in range(len(off)-1)][::max(1, (len(off)-1)//1600)]
         ax.add_collection3d(Poly3DCollection(bust[faces], facecolor="#b1b5b1", edgecolor="none", alpha=.8, zsort="min"))
-        ax.add_collection3d(Line3DCollection(lines, colors="#c28e58", linewidths=.38, alpha=.8))
+        colors = linear_to_srgb(array(stages[idx]["colors"]))[::max(1, (len(off)-1)//1600)] if "colors" in stages[idx] else "#c28e58"
+        ax.add_collection3d(Line3DCollection(lines, colors=colors, linewidths=.38, alpha=.8))
         ax.set(xlim=(center[0]-span, center[0]+span), ylim=(center[1]-span, center[1]+span), zlim=(center[2]-span, center[2]+span))
         ax.set_box_aspect((1, 1, 1)); ax.view_init(elev=10, azim=-65); ax.set_axis_off()
         ax.set_title(f"{idx:02d}  {stages[idx]['label']}", color="white", fontsize=11, pad=-4)

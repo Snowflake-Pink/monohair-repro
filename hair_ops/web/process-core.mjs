@@ -1,4 +1,5 @@
 // Display choreography driven by the before/after files. No force/chemistry solver.
+import {stageColors} from './hair-color.mjs';
 export const clamp = (x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 export const smooth = x=>{x=clamp(x);return x*x*(3-2*x);};
 export const mix = (a,b,t)=>a+(b-a)*t;
@@ -78,6 +79,7 @@ export function buildProcess(descriptor,arrays,plan,manifest={}) {
   let cursor=0;
   const operations=plan.operations.map((operation,index)=>{
     const from=descriptor.stages[index],to=descriptor.stages[index+1],fo=arrays[from.offsets],toff=arrays[to.offsets];
+    const fromColors=stageColors(from,arrays,count),toColors=stageColors(to,arrays,count);
     const tracks=[];let vertexOffset=0;
     for(let i=0;i<count;i++) {
       const beforeRaw=arrays[from.rest].subarray(fo[i]*3,fo[i+1]*3),afterRaw=arrays[to.rest].subarray(toff[i]*3,toff[i+1]*3);
@@ -85,14 +87,15 @@ export function buildProcess(descriptor,arrays,plan,manifest={}) {
       const n=Math.max(2,Math.min(180,Math.ceil(length/.0025)+1));
       const before=resample(beforeRaw,n),after=resample(afterRaw,n);
       let displacement=0;for(let j=0;j<before.length;j++)displacement=Math.max(displacement,Math.abs(before[j]-after[j]));
-      const isPerm=operation.type==='perm',changed=isPerm?displacement>5e-6:length-kept>1e-6;
+      const beforeColor=Array.from(fromColors.subarray(i*3,i*3+3)),afterColor=Array.from(toColors.subarray(i*3,i*3+3));
+      const isPerm=operation.type==='perm',isDye=operation.type==='dye',changed=isDye?afterColor.some((x,k)=>Math.abs(x-beforeColor[k])>1e-7):isPerm?displacement>5e-6:length-kept>1e-6;
       const root=roots[i],normal=arrays.root_normals?Array.from(arrays.root_normals.subarray(i*3,i*3+3)):unit([root[0]-center[0],root[1]-center[1],.03]);
-      const track={id:Number(ids[i]),sampleIndex:i,before,after,n,offset:vertexOffset,length,kept,changed,root,normal,group:-1};
+      const track={id:Number(ids[i]),sampleIndex:i,before,after,beforeColor,afterColor,n,offset:vertexOffset,length,kept,changed,root,normal,group:-1};
       vertexOffset+=n;
       if(changed) {
-        track.cutPoint=point(after,n-1);
+        track.cutPoint=isDye?point(before,Math.floor(n/2)):point(after,n-1);
         if(isPerm)track.rod=rodGeometry(before,operation,normal);
-        else {
+        else if(!isDye) {
           track.tail=resample(beforeRaw,40,kept,length);
           if(operation.type==='cut_lifted') {
             const direction=liftedDirection(normal,operation,root);
@@ -111,9 +114,9 @@ export function buildProcess(descriptor,arrays,plan,manifest={}) {
       }
       tracks.push(track);
     }
-    const isPerm=operation.type==='perm',groups=groupTracks(tracks,isPerm?10:18),interval=isPerm?1.65:.38,intro=1.,outro=isPerm?1.:1.4;
+    const isPerm=operation.type==='perm',isDye=operation.type==='dye',groups=groupTracks(tracks,isDye?8:isPerm?10:18),interval=isDye?1.1:isPerm?1.65:.38,intro=1.,outro=isPerm||isDye?1.:1.4;
     const duration=groups.length?intro+groups.length*interval+outro:1.8;
-    const result={...operation,index,tracks,groups,vertexCount:vertexOffset,isPerm,interval,intro,outro,start:cursor,duration,
+    const result={...operation,index,tracks,groups,vertexCount:vertexOffset,isPerm,isDye,interval,intro,outro,start:cursor,duration,
       fullChanged:manifest.operations?.[index]?.changed_strands??null};cursor+=duration;return result;
   });
   return {operations,duration:cursor,center,displayedStrands:count,totalStrands:descriptor.total_strands};
@@ -126,6 +129,12 @@ export function operationAt(process,seconds) {
 export function phaseAt(operation,local) {
   if(!operation.groups.length)return {label:'没有发束需要修改',detail:'本次操作保持原样',group:-1,u:0};
   const x=(local-operation.intro)/operation.interval;
+  if(operation.isDye){
+    const group=Math.max(0,Math.min(operation.groups.length-1,Math.floor(x)));
+    const u=clamp(x-group,0,1);
+    return {label:x<0?'准备染发刷，定位选区':x>=operation.groups.length?'刷染完成，检查发色':u<.1?'染发刷对准发束':u<.85?'沿发束涂抹染色':'抬刷，换下一束',
+      detail:`第 ${group+1} / ${operation.groups.length} 束 · ${operation.color.toUpperCase()} · 强度 ${Math.round((operation.strength??1)*100)}%`,group,u};
+  }
   if(x<0)return {label:operation.isPerm?'分束，准备卷杠':'定位剪线，梳理发束',detail:operation.isPerm?'按本次方案选择作用区间':'剪点来自本次实际保留长度',group:0,u:0};
   if(x>=operation.groups.length)return {label:operation.isPerm?'拆杠完成，检查卷曲':'修剪完成，查看保留发丝',detail:operation.isPerm?'显示计算得到的静止形状':'剪下的发尾已与保留发丝分离',group:operation.groups.length-1,u:1};
   const group=Math.floor(x),u=x-group;
@@ -137,11 +146,16 @@ export function phaseAt(operation,local) {
     detail:`第 ${group+1} / ${operation.groups.length} 束 · 逐束保留本次计算的长度`,group,u};
 }
 function blendInto(destination,offset,a,b,t) {for(let i=0;i<a.length;i++)destination[offset+i]=mix(a[i],b[i],t);}
-export function sampleOperation(operation,local,positions,tails) {
+export function sampleOperation(operation,local,positions,tails,colors,tailColors) {
   const phase=phaseAt(operation,local),active=operation.groups[phase.group]?.representative;
   let tailCount=0;
   for(const track of operation.tracks) {
     const offset=track.offset*3,u=(local-operation.intro)/operation.interval-track.group;
+    if(colors)for(let j=0;j<track.n;j++){
+      const amount=operation.isDye?(u<=0?0:u>=1?1:smooth((clamp((u-.08)/.75)*1.18-j/(track.n-1))/.18)):1;
+      for(let k=0;k<3;k++)colors[offset+j*3+k]=mix(track.beforeColor[k],track.afterColor[k],amount);
+    }
+    if(operation.isDye){positions.set(track.before,offset);continue;}
     if(!track.changed || u<=0) {positions.set(track.before,offset);continue;}
     if(u>=1)positions.set(track.after,offset);
     else if(operation.isPerm) {
@@ -163,6 +177,7 @@ export function sampleOperation(operation,local,positions,tails) {
         tails[tailCount*3]=pivot[0]+dx*cs-dz*sn;
         tails[tailCount*3+1]=pivot[1]+dy+age*.016;
         tails[tailCount*3+2]=pivot[2]+dx*sn+dz*cs-4.905*age*age;
+        if(tailColors)tailColors.set(track.beforeColor,tailCount*3);
         tailCount++;
       }
     }

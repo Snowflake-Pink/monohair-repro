@@ -20,4 +20,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/operations/process.test.mjs tests/operations/diy.test.mjs tests/operations/diy-storage.test.mjs tests/operations/diy-inspect.test.mjs tests/operations/diy-root-brush.test.mjs tests/operations/diy-brush-stroke.test.mjs
+      - run: node --test tests/operations/*.test.mjs

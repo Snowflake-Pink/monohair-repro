@@ -26,6 +26,17 @@ function curlingIron() {
   const button=new THREE.Mesh(new THREE.SphereGeometry(.004,12,8),accent);body.add(button);
   root.add(body);root.userData={barrel,handle,collar,clampMesh,button,body};return layer(root,1);
 }
+function dyeBrush() {
+  const root=new THREE.Group(),body=skin(0x263c45,.25,.4),accent=skin(0xbba1df,.35,.35),pigment=skin(0x55b8db,.05,.5);
+  const handle=new THREE.Mesh(new THREE.BoxGeometry(.008,.065,.006),body);handle.position.y=-.046;root.add(handle);
+  const grip=new THREE.Mesh(new THREE.BoxGeometry(.009,.022,.007),accent);grip.position.y=-.048;root.add(grip);
+  const head=new THREE.Mesh(new THREE.BoxGeometry(.032,.014,.005),body);head.position.y=-.007;root.add(head);
+  for(let i=0;i<11;i++){
+    const bristle=new THREE.Mesh(new THREE.BoxGeometry(.0023,.017,.003),pigment);
+    bristle.position.set((i-5)*.0027,.008,-.001);root.add(bristle);
+  }
+  root.userData={pigment};return layer(root,1);
+}
 function lineGeometry(positions,indices) {
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3).setUsage(THREE.DynamicDrawUsage));if(indices)geometry.setIndex(indices);return geometry;
 }
@@ -34,7 +45,7 @@ export class ProcessPlayer {
   constructor(scene,onUpdate) {
     this.root=new THREE.Group();this.root.name='Operation choreography';scene.add(this.root);this.root.visible=false;
     this.scene=scene;this.onUpdate=onUpdate;this.playing=false;this.time=0;this.speed=1;this.enabled=false;
-    this.scissors=scissors();this.iron=curlingIron();this.root.add(this.scissors,this.iron);
+    this.scissors=scissors();this.iron=curlingIron();this.brush=dyeBrush();this.root.add(this.scissors,this.iron,this.brush);
     this.detailCamera=new THREE.OrthographicCamera(-.1,.1,.08,-.08,.001,3);this.detailCamera.layers.set(1);this.detailCamera.up.set(0,0,1);
   }
   setData(descriptor,arrays,plan,manifest) {
@@ -51,16 +62,19 @@ export class ProcessPlayer {
     this.operation=operation;
     const positions=new Float32Array(operation.vertexCount*3),indices=[];
     for(const track of operation.tracks)for(let j=0;j<track.n-1;j++)indices.push(track.offset+j,track.offset+j+1);
-    this.hair=new THREE.LineSegments(lineGeometry(positions,indices),new THREE.LineBasicMaterial({color:0xb59a7b,transparent:true,opacity:.88}));this.hair.frustumCulled=false;this.root.add(this.hair);
+    const hairGeometry=lineGeometry(positions,indices);hairGeometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(positions.length),3).setUsage(THREE.DynamicDrawUsage));
+    this.hair=new THREE.LineSegments(hairGeometry,new THREE.LineBasicMaterial({color:0xffffff,vertexColors:true,transparent:true,opacity:.95}));this.hair.frustumCulled=false;this.root.add(this.hair);
     this.tailPositions=new Float32Array(Math.max(1,operation.tracks.filter(t=>t.changed).length)*40*2*3);
-    this.tails=new THREE.LineSegments(lineGeometry(this.tailPositions),new THREE.LineBasicMaterial({color:0xe8a873,transparent:true,opacity:.87}));this.tails.frustumCulled=false;this.root.add(this.tails);
+    const tailGeometry=lineGeometry(this.tailPositions);tailGeometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(this.tailPositions.length),3).setUsage(THREE.DynamicDrawUsage));
+    this.tails=new THREE.LineSegments(tailGeometry,new THREE.LineBasicMaterial({color:0xffffff,vertexColors:true,transparent:true,opacity:.87}));this.tails.frustumCulled=false;this.root.add(this.tails);
     const focusPositions=new Float32Array(5*180*6*3),focusIndices=[];
     for(let strand=0;strand<5;strand++)for(let j=0;j<179;j++)for(let r=0;r<6;r++) {
       const a=(strand*180+j)*6+r,b=(strand*180+j)*6+(r+1)%6,c=a+6,d=b+6;focusIndices.push(a,b,c,b,d,c);
     }
     const focusGeometry=lineGeometry(focusPositions,focusIndices);focusGeometry.computeVertexNormals();
-    this.focus=new THREE.Mesh(focusGeometry,new THREE.MeshBasicMaterial({color:0xffd39b}));this.focus.frustumCulled=false;layer(this.focus,1);this.root.add(this.focus);
-    if(!operation.isPerm&&operation.groups.length) {
+    focusGeometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(focusPositions.length),3));
+    this.focus=new THREE.Mesh(focusGeometry,new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true}));this.focus.frustumCulled=false;layer(this.focus,1);this.root.add(this.focus);
+    if(!operation.isPerm&&!operation.isDye&&operation.groups.length) {
       const cutPoints=operation.groups.map(g=>v(g.representative.cutPoint));
       const geometry=new THREE.BufferGeometry().setFromPoints(cutPoints),material=new THREE.LineDashedMaterial({color:0x87d9cc,dashSize:.006,gapSize:.004,transparent:true,opacity:.7});
       this.guide=new THREE.Line(geometry,material);this.guide.computeLineDistances();this.root.add(this.guide);
@@ -71,16 +85,17 @@ export class ProcessPlayer {
     const current=operationAt(this.process,this.time),operation=current.operation;
     if(operation!==this.operation)this.rebuild(operation);
     const positions=this.hair.geometry.attributes.position.array;
-    const result=sampleOperation(operation,current.local,positions,this.tailPositions);
+    const result=sampleOperation(operation,current.local,positions,this.tailPositions,this.hair.geometry.attributes.color.array,this.tails.geometry.attributes.color.array);
+    this.hair.geometry.attributes.color.needsUpdate=true;this.tails.geometry.attributes.color.needsUpdate=true;
     this.hair.geometry.attributes.position.needsUpdate=true;this.tails.geometry.attributes.position.needsUpdate=true;this.tails.geometry.setDrawRange(0,result.tailCount);
     const {phase,active}=result;
     const showTool=!!active&&!current.complete&&current.local<operation.intro+operation.groups.length*operation.interval;
-    this.scissors.visible=showTool&&!operation.isPerm;this.iron.visible=showTool&&operation.isPerm;this.focus.visible=showTool;
+    this.scissors.visible=showTool&&!operation.isPerm&&!operation.isDye;this.iron.visible=showTool&&operation.isPerm;this.brush.visible=showTool&&operation.isDye;this.focus.visible=showTool;
     if(this.guide)this.guide.visible=!current.complete;
     this.focusPoint=null;
     if(active&&showTool) {
       this.updateFocus(operation,phase.group,active,positions);
-      if(operation.isPerm)this.positionIron(active,phase.u);else this.positionScissors(active,phase.u);
+      if(operation.isDye)this.positionBrush(active,phase.u);else if(operation.isPerm)this.positionIron(active,phase.u);else this.positionScissors(active,phase.u);
     }
     this.dirty=false;this.onUpdate?.({...current,phase,active,time:this.time,duration:this.process.duration,playing:this.playing,showTool});
   }
@@ -89,7 +104,7 @@ export class ProcessPlayer {
       const ac=operation.isPerm?a.rod.anchor:a.cutPoint,bc=operation.isPerm?b.rod.anchor:b.cutPoint,p=operation.isPerm?active.rod.anchor:active.cutPoint;
       return ac.reduce((s,x,k)=>s+(x-p[k])**2,0)-bc.reduce((s,x,k)=>s+(x-p[k])**2,0);
     }).slice(0,5);
-    const output=this.focus.geometry.attributes.position.array;
+    const output=this.focus.geometry.attributes.position.array,colors=this.focus.geometry.attributes.color.array;
     // Fixed topology and preallocated buffers avoid allocating meshes per frame.
     for(let strand=0;strand<5;strand++) {
       const track=focus[strand]||active;
@@ -97,10 +112,11 @@ export class ProcessPlayer {
         const index=Math.min(j,track.n-1),next=Math.min(index+1,track.n-1),prev=Math.max(0,index-1),base=(track.offset+index)*3;
         const tangent=unit([0,1,2].map(k=>positions[(track.offset+next)*3+k]-positions[(track.offset+prev)*3+k]));
         const n=unit(Math.abs(tangent[2])<.9?[-tangent[1],tangent[0],0]:[1,0,0]),b=[tangent[1]*n[2]-tangent[2]*n[1],tangent[2]*n[0]-tangent[0]*n[2],tangent[0]*n[1]-tangent[1]*n[0]];
-        for(let r=0;r<6;r++)for(let k=0;k<3;k++)output[((strand*180+j)*6+r)*3+k]=positions[base+k]+.00042*(Math.cos(r*Math.PI/3)*n[k]+Math.sin(r*Math.PI/3)*b[k]);
+        for(let r=0;r<6;r++)for(let k=0;k<3;k++){const at=((strand*180+j)*6+r)*3+k;output[at]=positions[base+k]+.00042*(Math.cos(r*Math.PI/3)*n[k]+Math.sin(r*Math.PI/3)*b[k]);colors[at]=this.hair.geometry.attributes.color.array[base+k];}
       }
     }
     this.focus.geometry.attributes.position.needsUpdate=true;
+    this.focus.geometry.attributes.color.needsUpdate=true;
   }
   positionScissors(track,u) {
     const p=v(track.cutPoint),radial=v([p.x-this.process.center[0],p.y-this.process.center[1],0]).normalize();
@@ -129,6 +145,23 @@ export class ProcessPlayer {
     const direction=v(rod.normal).multiplyScalar(-1).addScaledVector(v(rod.axis),.65).add(new THREE.Vector3(0,0,.25)).normalize();
     this.detailCamera.position.copy(v(rod.center)).addScaledVector(direction,.32);this.detailCamera.lookAt(v(rod.center).addScaledVector(v(rod.axis),-.016));
     this.setDetailScale(Math.max(.125,rod.radius*5.2));
+  }
+  positionBrush(track,u) {
+    const progress=clamp(clamp((u-.08)/.75)*1.18-.09,0,1),at=progress*(track.n-1),index=Math.min(track.n-2,Math.floor(at)),t=at-index;
+    const positions=this.hair.geometry.attributes.position.array,base=(track.offset+index)*3;
+    const a=v(Array.from(positions.subarray(base,base+3))),b=v(Array.from(positions.subarray(base+3,base+6))),p=a.clone().lerp(b,t);
+    const tangent=b.clone().sub(a).normalize();if(tangent.lengthSq()<.01)tangent.set(0,0,-1);
+    const outward=v(track.normal).addScaledVector(tangent,-v(track.normal).dot(tangent));
+    if(outward.lengthSq()<.001)outward.set(p.x-this.process.center[0],p.y-this.process.center[1],.03).addScaledVector(tangent,-outward.dot(tangent));
+    if(outward.lengthSq()<.001)outward.crossVectors(tangent,Math.abs(tangent.z)<.9?new THREE.Vector3(0,0,1):new THREE.Vector3(1,0,0));
+    outward.normalize();const across=new THREE.Vector3().crossVectors(tangent,outward).normalize();outward.crossVectors(across,tangent).normalize();
+    this.brush.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across,tangent,outward));
+    const approach=(1-smooth(u/.12))+smooth((u-.85)/.15);
+    this.brush.position.copy(p).addScaledVector(tangent,-.016).addScaledVector(outward,.004+approach*.045);
+    this.brush.userData.pigment.color.set(this.operation.color);
+    this.focusPoint=p;
+    this.detailCamera.position.copy(p).addScaledVector(outward,.24).addScaledVector(across,.045);this.detailCamera.lookAt(p);
+    this.setDetailScale(.14);
   }
   setDetailScale(width){this.detailCamera.left=-width/2;this.detailCamera.right=width/2;this.detailCamera.top=width*.39;this.detailCamera.bottom=-width*.39;this.detailCamera.updateProjectionMatrix();}
   renderDetail(renderer,width,height,size) {
