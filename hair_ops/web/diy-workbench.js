@@ -29,19 +29,19 @@ export class DIYWorkbench {
     this.onColorPreview=onColorPreview;
     this.sessions=new Map();this.busy=false;this.jsonDirty=false;this.displayed=null;
     container.innerHTML=`<div class="controls-scroll">
-      <div class="eyebrow">自主 DIY / 剪 · 烫 · 染</div><h1>自己安排每一步。</h1>
+      <div class="eyebrow">自主 DIY / 剪 · 烫 · 染</div><h1>设计你的发型</h1>
       <p class="intro">选区域、调参数，先快速看效果，满意后再生成完整头发。</p>
-      <label>头发资产<select id="asset" aria-label="头发资产"></select></label>
-      <label>从一个方案开始<select id="preset" aria-label="手写方案模板"></select></label>
+      <label>选择头发<select id="asset" aria-label="头发资产"></select></label>
+      <label>选择起始方案<select id="preset" aria-label="手写方案模板"></select></label>
       <p class="hint preset-description" id="preset-description"></p>
-      <div class="draft-toolbar"><button id="diy-undo" title="撤销上一次方案修改">撤销</button><button id="diy-redo">重做</button><button id="diy-reset">还原模板</button></div>
+      <div class="draft-toolbar"><button id="diy-undo" title="撤销上一次方案修改">撤销</button><button id="diy-redo">重做</button><button id="diy-reset">重置方案</button></div>
       <p class="hint shortcut-hint">离开输入框后：Ctrl / ⌘ + Z 撤销，Ctrl / ⌘ + Shift + Z 重做。</p>
       <section class="steps-section" aria-labelledby="steps-title"><div class="section-title"><h2 id="steps-title">操作步骤</h2><span id="step-count" class="step-count"></span></div>
       <p class="hint">按顺序作用于同一份头发，可分别设置不同区域。</p><ol id="operation-list" class="operation-list"></ol>
-      <div class="step-actions"><button id="step-up" aria-label="将当前步骤上移">上移</button><button id="step-down" aria-label="将当前步骤下移">下移</button><button id="step-copy">复制</button><button id="step-delete">删除</button></div>
-      <div class="add-step"><select id="add-type" aria-label="新增操作类型"></select><button id="step-add">添加一步</button></div></section>
+      <div class="step-actions"><button id="step-up" aria-label="将当前步骤上移">↑ 上移</button><button id="step-down" aria-label="将当前步骤下移">↓ 下移</button><button id="step-copy">复制步骤</button><button id="step-delete">删除步骤</button></div>
+      <div class="add-step"><select id="add-type" aria-label="新增操作类型"></select><button id="step-add">＋ 添加步骤</button></div></section>
       <section class="selected-editor" aria-labelledby="edit-step-title"><h2 id="edit-step-title"></h2>
-      <button id="inspect-step" class="inspect-step wide-button" type="button">在模型上查看这一步</button>
+      <button id="inspect-step" class="inspect-step wide-button" type="button">查看这一步的选区</button>
       <label>这一步做什么<select id="operation-type" aria-label="当前步骤类型"></select></label><div id="operation-editor"></div></section>
       <details class="saved-plans"><summary>我的方案 · 保存在本机</summary>
       <label>方案名称<input id="saved-name" maxlength="60" placeholder="例如：后区大卷，前侧留长" aria-label="方案名称"></label>
@@ -54,7 +54,7 @@ export class DIYWorkbench {
       <div class="json-actions"><button id="apply-json">应用 JSON 修改</button><button id="discard-json">还原 JSON 文本</button></div>
       <p class="hint" id="json-note">表单会保留已有的高级字段。网页使用数值方案，外部文件仍通过 CLI 使用。</p></details>
       </div><div class="controls-actions"><p id="draft-match" class="draft-match" role="status"></p><p id="draft-note" class="draft-note">每次预览或生成都从原始资产开始，执行上方全部步骤。</p>
-      <button id="preview-button" class="preview-button">快速预览 · 只试效果</button><button class="primary" id="run">生成完整结果并检查 <span>→</span></button>
+      <button id="preview-button" class="preview-button">预览效果</button><button class="primary" id="run">生成完整发型 <span>→</span></button>
       <div id="job" hidden><div class="job-line"><span id="job-text">准备中</span><span id="job-percent"></span></div><progress id="progress" max="1"></progress></div>
       <p class="error" id="error" role="alert" hidden></p></div>`;
     this.$=id=>container.querySelector('#'+id);

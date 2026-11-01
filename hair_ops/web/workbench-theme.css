@@ -1,0 +1,60 @@
+/* Shared finishing layer for the DIY workspace. No remote fonts or dependencies. */
+:root{font-family:Kanit,"Segoe UI Variable","PingFang SC","Microsoft YaHei",sans-serif;--muted:#acb0b5;--line:#3b3f44;--accent:#c0c4c9;background:#111a1b;color:#e7ebf0}
+header{background:#1a1e23;height:80px;border-bottom-color:#3a3e43}
+.brand{font-size:18px;gap:14px}.brand small{font-size:10px;letter-spacing:.15em}.mark{border-radius:12px;background:#2f3338;color:#d3d7dc;border-color:#5a5e63}
+.header-note{font-size:13px}.version{color:#bcc0c5;padding:7px 10px}
+main{grid-template-columns:400px minmax(0,1fr);gap:22px;padding:22px;max-width:1920px}
+.panel{background:#1e2227;border-color:#3a3e43;border-radius:16px}
+.controls{padding:22px;height:calc(100dvh - 124px);top:22px;box-shadow:0 10px 32px #07120f20}
+.controls-scroll{padding-right:10px;scrollbar-color:#5b5f64 transparent;scrollbar-gutter:stable}
+.controls h1{font-size:28px;font-weight:600;letter-spacing:-.035em;margin:12px 0 8px}
+.controls .intro{font-size:13px;line-height:1.85;margin-bottom:22px;max-width:30em}
+.eyebrow{font-size:11px;letter-spacing:.1em}.controls label{font-size:13px;color:#c8ccd1;margin:16px 0}
+button{min-height:40px;border-radius:8px;transition:background-color .18s,border-color .18s,transform .18s;color:#dee2e7}
+button:not(:disabled):hover{background:#383c41;border-color:#a6aaaf}
+button:not(:disabled):active{transform:translateY(1px)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px solid #dadee3;outline-offset:3px}
+.controls input:not([type=checkbox]),.controls select{height:44px;font-size:14px;padding:9px 11px;background:#161a1f;border-color:#4b4f54;border-radius:8px}
+.controls .hint,.preset-description,.storage-status{font-size:12px;line-height:1.8}
+.preset-description{min-height:0;color:#b3b7bc}
+.draft-toolbar{display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:8px;margin:18px 0 12px}
+.draft-toolbar button{font-size:13px;padding:8px}.draft-toolbar button:last-child{margin-left:0}
+.shortcut-hint{font-size:11px!important;margin:0 0 24px;color:#9a9ea3}
+.steps-section>.section-title{margin-bottom:8px}.controls h2{font-size:15px;font-weight:600}.step-count{font-size:12px;color:#b2b6bb}
+.operation-list{gap:8px;margin:14px 0 12px}
+.operation-select{grid-template-columns:30px minmax(0,1fr);gap:10px;padding:14px 12px;background:#181c21;border-color:#3e4247;border-radius:10px}
+.operation-select[aria-pressed=true]{background:#363a3f;border-color:#b2b6bb;box-shadow:inset 3px 0 #c0c4c9}
+.operation-number{font:12px/1.8 ui-monospace,monospace;color:#c2c6cb}
+.operation-select strong{font-size:14px;font-weight:600}.operation-select small{font-size:12px;color:#bcc0c5;line-height:1.75;margin-top:5px}
+.step-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.step-actions button{font-size:13px;padding:8px;min-height:40px;background:#262a2f}
+#step-delete{color:#edb7aa;border-color:#685047}#step-delete:not(:disabled):hover{background:#45312b;border-color:#b58472}
+.add-step{gap:8px;margin-top:12px}.add-step select{font-size:13px}.add-step button{font-size:13px;padding:10px;min-height:44px;background:#373b40;border-color:#767a7f}
+.selected-editor{margin-top:26px;padding-top:24px}.selected-editor>h2{color:#d4d8dd}
+.wide-button{font-size:13px;min-height:42px;padding:10px}.inspect-step{margin-top:14px;background:#2e3237;border-color:#686c71;color:#dfe3e8}
+.editor-fieldset{margin-top:22px}.editor-fieldset>legend,.editor-fieldset>summary{font-size:13px;color:#dadee3;margin-bottom:7px}.editor-fieldset .hint,.editor-fieldset .diy-value-explanation{font-size:12px;color:#b0b4b9}
+.diy-region-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.diy-region-buttons button{font-size:13px;padding:8px}
+.diy-region-buttons button[aria-pressed=true],.diy-quick-values button[aria-pressed=true],.dye-swatches button[aria-pressed=true]{background:#44484d;border-color:#c0c4c9;color:#ecf0f5;box-shadow:none}
+.diy-quick-values{gap:6px;margin-top:4px}.diy-quick-values button,.two .diy-quick-values button{font-size:12px;min-height:36px;padding:6px;white-space:normal;line-height:1.5}.two .diy-quick-values{flex-wrap:wrap}
+.saved-plans{margin-top:26px;padding-top:18px}.controls summary{font-size:13px;padding:10px 0;color:#ccd0d5}.file-actions{gap:8px}.file-actions button,.json-actions button{font-size:12px;padding:9px}
+.controls-actions{margin-top:18px;padding-top:16px;background:#1e2227}.draft-match{font-size:12px;margin-bottom:7px}.draft-note{font-size:11px;line-height:1.7}
+.preview-button{font-size:15px;min-height:48px;margin-top:12px;background:#35393e;border-color:#8e9297;color:#e7ebf0;font-weight:600}
+.controls-actions .primary{font-size:15px;min-height:48px;margin-top:9px;padding:12px 15px;background:#c0c4c9;color:#1f2328;border-color:#c0c4c9}.controls-actions .primary:hover{background:#d2d6db}
+.workspace-toolbar{gap:10px;margin-bottom:14px;align-items:center}.toolbar-tabs{flex-wrap:wrap}.tabs{background:#1f2328;border-color:#45494e;padding:4px;gap:3px}.tabs button{font-size:13px;padding:8px 12px;min-height:38px}.tabs button.active{background:#45494e;color:#eff3f8}
+.quick-brush-tools{gap:6px;flex-wrap:wrap}.quick-brush-tools button,.views button{font-size:12px;padding:9px 11px;min-height:40px}.quick-brush-tools .dye-shortcut{color:#dce0e5;background:#34383d;border-color:#7c8085}
+.viewport{border-color:#4e5257;border-radius:16px;box-shadow:0 14px 40px #06130d24}
+.workflow-bar,.inspect-controls,.process-controls{background:#202429;border-color:#43474c;border-radius:12px;padding:16px 18px}
+.workflow-heading strong{font-size:14px;color:#d3d7dc}.workflow-heading button,.workflow-actions button,.workflow-steps button{font-size:13px;min-height:40px}.workflow-bar p,.workflow-actions span{font-size:12px;line-height:1.7}
+.inspect-toolbar button,.inspect-options label,.brush-fields label,.brush-fields select,.brush-actions button{font-size:13px;min-height:40px}.inspect-options label{align-items:center}.brush-heading strong{font-size:14px}.brush-heading span,#local-selection-status,#brush-feedback{font-size:12px}.brush-fields output{font-size:12px}.brush-fields select{height:42px}.inspect-controls>.hint{font-size:12px}
+.dye-swatches button{font-size:12px;min-height:42px;padding:9px 7px}.editor-fieldset output{color:#c6cacf}
+.viewer-footer{font-size:11px}.transport button{font-size:12px;min-height:40px}.transport select{font-size:12px;height:40px}.transport-heading{font-size:12px}.section-title button,#downloads a{font-size:12px}#history button{font-size:13px}#history button small{font-size:11px}
+@media(min-width:1600px){main{grid-template-columns:420px minmax(0,1fr)}}
+@media(max-width:1100px) and (min-width:721px){main{grid-template-columns:350px minmax(0,1fr);padding:14px;gap:14px}.controls{padding:18px;height:calc(100dvh - 108px);top:14px}.controls h1{font-size:25px}.workspace-toolbar{align-items:flex-start}.views{display:flex;flex-wrap:wrap}.toolbar-tabs .tabs button{font-size:12px;padding:8px}.brush-fields{grid-template-columns:1fr 1fr}.brush-fields>label:first-child{grid-column:1/-1}}
+@media(max-width:720px){header{height:70px;padding:0 16px}.brand{font-size:16px}.version{font-size:10px}.brand small{font-size:9px}main{padding:12px;gap:16px}.controls{padding:20px;height:calc(100dvh - 96px);top:auto;scroll-margin-top:62px}.controls-scroll{padding-right:6px}.workspace{scroll-margin-top:62px}.mobile-workspace-nav{padding:8px 12px;background:#1c2025}.mobile-workspace-nav button{font-size:13px;min-height:42px}.toolbar-tabs .tabs button{font-size:12px;min-height:40px;padding:8px 10px}.quick-brush-tools button,.views button{font-size:12px}.controls-actions{padding:12px 0 0}.workflow-heading{gap:10px}.workflow-steps button{font-size:12px}.brush-fields{grid-template-columns:1fr 1fr}.inspect-toolbar button{font-size:12px}.viewer-footer{font-size:10px}.transport{flex-wrap:wrap}.display-state{max-width:70%}.dye-swatches{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:not(:disabled):active{transform:none}}
+/* Black and silver studio surfaces, shared with the landing page. */
+:root{background:#0c0c0c;--accent:#bbccd7;--line:#373c42;--muted:#a5afb9}
+body{background:#0c0c0c}header{background:#111315}.panel,.controls-actions{background:#171a1e}.viewport{background:radial-gradient(ellipse at 50% 25%,#2d323a,#101215 75%);border-color:#454c55}
+.mark{font-family:Kanit,sans-serif}.version{text-decoration:none;white-space:nowrap}.version:hover{border-color:#bbccd7;color:white}.tabs button.active,.quick-brush-tools button[aria-pressed=true],.inspect-region-picker button[aria-pressed=true]{background:#424c59;border-color:#aebdcc;color:#f0f4f8}
+.workflow-steps button[aria-current=step]{background:#424c59;border-color:#bbccd7;color:white}.display-state{background:#191d23ee;border-color:#55606d;color:#d5dfe8}.inspect-controls,.workflow-bar,.process-controls{background:#191d22;border-color:#3d454e}.workflow-heading strong{color:#d7e2ea}.transport .play-button{background:#bbccd7;color:#15191d}.inspect-options>button{min-height:40px;font-size:12px}.dye-color-row input[type=color]{background:#161a1f}.editor-fieldset output{color:#d7e2ea}#inspect-reference-note{color:#c2b69e}
