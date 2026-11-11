@@ -8,6 +8,7 @@ import numpy as np
 
 from . import io
 from .appearance import initial_colors, linear_to_srgb
+from .head_surface import appearance_arrays
 
 
 def build_source_preview(asset_config, out, *, root, preview_strands=2500):
@@ -76,6 +77,8 @@ def export_preview(out, state, ids, stages, *, source_only=False):
                             "byte_length": array.nbytes}
             return name
         add("bust_v", state.bust_v.astype("<f4")); add("bust_f", state.bust_f.astype("<u4"))
+        for name, array in appearance_arrays(state).items():
+            add(name, array)
         add("strand_ids", ids.astype("<u4")); add("regions", state.labels[ids].astype("i1"))
         add("root_normals", state.root_normals[ids].astype("<f4"))
         for i, stage in enumerate(stages):
@@ -90,6 +93,8 @@ def export_preview(out, state, ids, stages, *, source_only=False):
                  "coordinate_system": "blender_z_up_centered_v1", "units": "m",
                  "nose_z_m": state.nose_z, "region_center_m": state.region_center.tolist(),
                  "source_only": source_only,
+                 **({"input_hair_kind": state.config["head_adapter"]["hair_kind"]}
+                    if "head_adapter" in state.config else {}),
                  "color_space": "linear_srgb",
                  "interpretation": "rest geometry preview; no gravity, contact or elastic relaxation solved"})
 

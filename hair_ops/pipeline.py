@@ -154,7 +154,8 @@ def verify_bundle(bundle, *, asset_config=None, root=None):
         cfg_path = root / cfg_path
     cfg = io.read_json(cfg_path)
     checks["source_asset_declaration"] = cfg.get("asset_id") == manifest["asset_id"] and cfg.get("input_units") == "m" and cfg.get("input_coordinate_system") == "monohair_y_up" and cfg.get("point_order", "root_to_tip") == "root_to_tip"
-    for key, cfg_key in (("bust", "bust_path"), ("scalp", "scalp_path")):
+    for key, cfg_key in (("bust", "bust_path"), ("scalp", "scalp_path"),
+                         ("bust_texture", "bust_texture_path")):
         if key in manifest["inputs"]:
             mesh = Path(cfg.get(cfg_key, "")); mesh = mesh if mesh.is_absolute() else root / mesh
             checks["source_" + key + "_hash"] = mesh.is_file() and io.digest(mesh) == manifest["inputs"][key]["sha256"]
