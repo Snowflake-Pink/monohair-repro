@@ -79,10 +79,7 @@ class Overlay:
         self.scrim = (.36 * np.clip(1 - np.linspace(0, 1, size[0]) / .46, 0, 1) ** 1.5)[None, :, None].astype(np.float32)
         below = np.clip((np.arange(size[1]) - (size[1] - 200 * self.k)) / (200 * self.k), 0, 1) ** 1.4      # keeps the timeline legible
         self.scrim = 1 - (1 - self.scrim) * (1 - .55 * below[:, None, None].astype(np.float32))
-        edges = [sc.INTRO]
-        for step in scene.steps:
-            edges.append(edges[-1] + step.duration)
-        self.edges = edges
+        self.edges = [*scene.step_start, scene.duration - sc.OUTRO]
 
     def font(self, size, latin=False):
         key = (max(8, int(round(size * self.k))), latin)
@@ -129,55 +126,109 @@ class Overlay:
                 draw.text((x, y), piece, font=font, fill=fill, anchor="ls")
                 x += font.getlength(piece) + spacing * self.k
 
+    def _heading(self, draw, x, y, eyebrow, title, show):
+        self.text(draw, (x, y), eyebrow, 26, ACCENT, show, spacing=2)
+        self.text(draw, (x, y + 46), title, 72, WHITE, show)
+        draw.rectangle([x * self.k, (y + 150) * self.k, (x + 64) * self.k, (y + 153) * self.k], fill=(*ACCENT, int(255 * show)))
+        return y + 186
+
+    def _paragraph(self, draw, x, y, text, size, width, alpha, color=WHITE, leading=1.5):
+        for line in self.wrap(text, size, width):
+            self.text(draw, (x, y), line, size, color, alpha)
+            y += size * leading
+        return y
+
     def _step_panel(self, draw, step, local):
         show = min(sc._ease(local / .5), sc._ease((step.duration - local) / .45))
-        x, y = 112 - 22 * (1 - sc._ease(local / .5)), 250
-        total = len(self.scene.steps)
-        self.text(draw, (x, y), f"步骤 {step.index + 1} / {total}", 26, ACCENT, show, spacing=2)
-        self.text(draw, (x, y + 46), step.name, 78, WHITE, show)
-        draw.rectangle([x * self.k, (y + 158) * self.k, (x + 64) * self.k, (y + 161) * self.k], fill=(*ACCENT, int(255 * show)))
-        row = y + 196
-        for label, body in (("分区", step.section), ("做法", step.how)):
-            self.text(draw, (x, row + 5), label, 22, ACCENT, show * .9, spacing=2)
-            for line in self.wrap(body, 30, 470):
-                self.text(draw, (x + 84, row), line, 30, WHITE, show * .88)
-                row += 44
-            row += 18
-        done = sc._ease((local - step.cut_begin - step.sweep * .85) / .6) * show
+        x = 112 - 22 * (1 - sc._ease(local / .5))
+        phase = f" · {step.phase}" if step.phase else ""
+        row = self._heading(draw, x, 200, f"步骤 {step.index + 1} / {len(self.scene.steps)}{phase}", step.title, show)
+        row = self._paragraph(draw, x, row, step.purpose, 28, 520, show * .82) + 22
+        for label, body in step.technique:
+            self.text(draw, (x, row + 4), label, 22, ACCENT, show * .9, spacing=2)
+            row = self._paragraph(draw, x + 84, row, body, 27, 436, show * .9, leading=1.45) + 12
+        current = step.current_pass(local)
+        if current is not None and local >= sc.STEP_INTRO - .2:
+            row += 14
+            label = f"第 {current.index + 1} / {len(step.passes)} 片"
+            if current.index == 0 and step.kind == "fall" and len(step.passes) > 1:
+                label += "（定长度的基准）"
+            fade = show * sc._ease((local - sc.STEP_INTRO + .2) / .4)
+            self.text(draw, (x, row), label, 28, WHITE, fade)
+            if not current.detail:
+                width = self.measure(label, 28)
+                fast = f"×{1 / sc.FAST:.0f} 加速"
+                box = [(x + width + 18) * self.k, (row + 2) * self.k, (x + width + 30 + self.measure(fast, 20)) * self.k, (row + 34) * self.k]
+                draw.rounded_rectangle(box, radius=6 * self.k, outline=(*ACCENT, int(200 * fade)), width=max(1, int(2 * self.k)))
+                self.text(draw, (x + width + 24, row + 7), fast, 20, ACCENT, fade)
+            row += 52
+        done = sc._ease((local - (step.duration - sc.SETTLE) + .2) / .6) * show
         if done > 0:
-            self.text(draw, (x, row + 14), f"{step.share_cut:.0%}", 58, ACCENT, done)
-            width = self.measure(f"{step.share_cut:.0%}", 58)
-            self.text(draw, (x + width + 16, row + 22), "的发丝被剪短", 24, WHITE, done * .8)
-            self.text(draw, (x + width + 16, row + 54), f"平均剪去 {step.mean_removed_mm:.0f} mm", 24, WHITE, done * .8)
+            share = f"{step.share_cut:.0%}"
+            self.text(draw, (x, row + 8), share, 56, ACCENT, done)
+            width = self.measure(share, 56)
+            self.text(draw, (x + width + 16, row + 16), "的发丝被剪短", 24, WHITE, done * .8)
+            self.text(draw, (x + width + 16, row + 48), f"平均剪去 {step.mean_removed_mm:.0f} mm", 24, WHITE, done * .8)
 
     def _intro_panel(self, draw, local):
         scene = self.scene
         show = min(sc._ease(local / .6), sc._ease((sc.INTRO - local) / .45))
-        x, y = 112, 250
-        self.text(draw, (x, y), "剪发方案", 26, ACCENT, show, spacing=2)
-        self.text(draw, (x, y + 46), "逐步剪发过程", 78, WHITE, show)
-        draw.rectangle([x * self.k, (y + 158) * self.k, (x + 64) * self.k, (y + 161) * self.k], fill=(*ACCENT, int(255 * show)))
-        self.text(draw, (x, y + 190), f"{scene.asset_id} · {scene.total_strands:,} 根发丝 · 共 {len(scene.steps)} 步", 28, WHITE, show * .8)
-        for i, step in enumerate(scene.steps[:8]):
-            appear = show * sc._ease((local - .7 - .3 * i) / .5)
-            self.text(draw, (x, y + 262 + 52 * i), f"{i + 1:02d}", 26, ACCENT, appear)
-            self.text(draw, (x + 56, y + 258 + 52 * i), step.name, 32, WHITE, appear * .92)
-            width = self.measure(step.name, 32)
-            section = step.section if len(step.section) <= 14 else step.section[:13] + "…"
-            self.text(draw, (x + 56 + width + 18, y + 264 + 52 * i), section, 24, WHITE, appear * .55)
+        row = self._heading(draw, 112, 200, "剪发方案", scene.title, show)
+        phases = len({step.phase for step in scene.steps if step.phase})
+        summary = f"{scene.asset_id} · {scene.total_strands:,} 根发丝 · {len(scene.steps)} 步" + (f" · {phases} 个阶段" if phases else "")
+        self.text(draw, (112, row), summary, 26, WHITE, show * .78)
+        row += 64
+        previous = None
+        for i, step in enumerate(scene.steps[:9]):
+            appear = show * sc._ease((local - .6 - .25 * i) / .5)
+            if step.phase and step.phase != previous:
+                self.text(draw, (112, row), step.phase, 20, ACCENT, appear, spacing=3)
+                row += 34
+                previous = step.phase
+            self.text(draw, (112, row), f"{i + 1:02d}", 24, ACCENT, appear * .8)
+            self.text(draw, (160, row - 3), step.title, 30, WHITE, appear * .92)
+            row += 48
+
+    def _sections_panel(self, draw, local):
+        scene = self.scene
+        show = min(sc._ease(local / .5), sc._ease((sc.SECTIONS - local) / .45))
+        row = self._heading(draw, 112, 200, "准备", "分区", show)
+        row = self._paragraph(draw, 112, row, f"先把头发分成 {len(scene.zones)} 个区，每一步只处理其中一部分，其余的夹起或留在原处。", 28, 520, show * .82) + 26
+        for zone in scene.zones:
+            if not zone.mask.any():
+                continue
+            colour = tuple(int(255 * c) for c in zone.color)
+            draw.rounded_rectangle([112 * self.k, (row + 6) * self.k, 140 * self.k, (row + 34) * self.k], radius=5 * self.k,
+                                   fill=(*colour, int(235 * show)))
+            self.text(draw, (156, row + 2), zone.name, 30, WHITE, show * .92)
+            self.text(draw, (156 + self.measure(zone.name, 30) + 16, row + 9), f"{zone.mask.mean():.0%} 的发丝", 22, WHITE, show * .5)
+            row += 50
 
     def _outro_panel(self, draw, local):
         scene = self.scene
         show = sc._ease(local / .6)
-        x, y = 112, 250
-        self.text(draw, (x, y), "完成", 26, ACCENT, show, spacing=2)
-        self.text(draw, (x, y + 46), "剪前 / 剪后", 78, WHITE, show)
-        draw.rectangle([x * self.k, (y + 158) * self.k, (x + 64) * self.k, (y + 161) * self.k], fill=(*ACCENT, int(255 * show)))
+        row = self._heading(draw, 112, 200, "完成", "剪前 / 剪后", show)
         if scene.steps:
-            shorter = scene.steps[-1].keep_after < scene.sample.length - 1e-6
-            removed = (scene.sample.length - scene.steps[-1].keep_after)[shorter]
-            self.text(draw, (x, y + 190), f"共 {len(scene.steps)} 步 · {shorter.mean():.0%} 的发丝被剪短", 28, WHITE, show * .8)
-            self.text(draw, (x, y + 234), f"这些发丝平均剪去 {removed.mean() * 1000:.0f} mm", 28, WHITE, show * .8)
+            shorter = scene.final_keep < scene.sample.length - 1e-6
+            removed = (scene.sample.length - scene.final_keep)[shorter]
+            self.text(draw, (112, row), f"共 {len(scene.steps)} 步 · {shorter.mean():.0%} 的发丝被剪短", 28, WHITE, show * .8)
+            self.text(draw, (112, row + 44), f"这些发丝平均剪去 {removed.mean() * 1000:.0f} mm", 28, WHITE, show * .8)
+
+    def _anchors(self, draw, anchors):
+        placed = []
+        for kind, (x, y), text, alpha in anchors:
+            x, y = x / self.k, y / self.k
+            if kind == "zone":                       # zone names step aside rather than overlap
+                width = self.measure(text, 26)
+                left, top = x - width / 2, y - 16
+                while any(left < r and left + width > l and top < b and top + 34 > t for l, t, r, b in placed):
+                    top += 36
+                placed.append((left - 8, top, left + width + 8, top + 34))
+                self.text(draw, (left, top), text, 26, WHITE, alpha * .95)
+            elif kind == "angle":
+                self.text(draw, (x + 6, y - 18), text, 34, ACCENT, alpha)
+            else:
+                self.text(draw, (x + 6, y - 12), text, 24, WHITE, alpha * .8)
 
     def _timeline(self, draw, t):
         scene, k = self.scene, self.k
@@ -186,7 +237,8 @@ class Overlay:
         at = lambda value: left + (right - left) * value / total
         draw.rectangle([left * k, y * k, right * k, (y + 2) * k], fill=(255, 255, 255, 38))
         draw.rectangle([left * k, (y - 1) * k, at(min(t, total)) * k, (y + 3) * k], fill=(*ACCENT, 235))
-        marks = [(0., "原始发型")] + [(self.edges[i], f"{i + 1:02d} {step.name}") for i, step in enumerate(scene.steps)] + [(self.edges[-1], "完成")]
+        marks = [(0., "原始"), (sc.INTRO, "分区")] + [(self.edges[i], f"{i + 1:02d} {step.title}") for i, step in enumerate(scene.steps)]
+        marks.append((self.edges[-1], "完成"))
         for i, (start, label) in enumerate(marks):
             end = marks[i + 1][0] if i + 1 < len(marks) else total
             now = start <= t < end
@@ -198,8 +250,11 @@ class Overlay:
         self.text(draw, (right, 84), shown, 20, WHITE, .42, anchor="ra")
         self.text(draw, (left, 84), "HAIR OPERATIONS", 20, ACCENT, .8, spacing=4)
 
-    def apply(self, image, t, before=None):
-        """Finish a rendered frame: optional before/after wipe, vignette, captions. `before` is the uncut hair from the same camera."""
+    def apply(self, image, t, before=None, anchors=()):
+        """Finish a rendered frame: optional before/after wipe, vignette, captions and labels pinned to the scene.
+
+        `before` is the uncut hair from the same camera; `anchors` come from the renderer as (kind, pixel, text, alpha).
+        """
         scene = self.scene
         kind, step, local = sc.moment(scene, t)
         frame = image.astype(np.float32)
@@ -218,10 +273,13 @@ class Overlay:
         frame *= 1 - self.scrim
         if kind == "intro":
             self._intro_panel(draw, local)
+        elif kind == "sections":
+            self._sections_panel(draw, local)
         elif kind == "outro":
             self._outro_panel(draw, local)
         else:
             self._step_panel(draw, step, local)
+        self._anchors(draw, anchors)
         self._timeline(draw, t)
         layer = np.asarray(layer, dtype=np.float32)
         alpha = layer[..., 3:] / 255

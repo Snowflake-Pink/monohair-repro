@@ -30,7 +30,8 @@ def frame_image(renderer, overlay, t):
         from .overlay import wipe_position
         if wipe_position(local) is not None:
             before = renderer.render(t, keep=scene.sample.length, key="original")
-    return overlay.apply(renderer.render(t), t, before)
+    image = renderer.render(t)
+    return overlay.apply(image, t, before, renderer.anchors)
 
 
 def render_frames(scene, frames_dir, indices, fps, size, supersample, font=None, log=None):
@@ -62,6 +63,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m hair_ops.film", description="把剪发方案渲染成逐步过程的视频")
     parser.add_argument("--asset-config")
     parser.add_argument("--plan")
+    parser.add_argument("--script", help="分区、每步的标题、目的和分片方式（JSON）；不给则按方案自动生成")
     parser.add_argument("--out", required=True, help=".mp4 路径；中间文件放在同名的 _work 目录里")
     parser.add_argument("--root", default=".")
     parser.add_argument("--strands", type=int, default=40000, help="画面里的发丝根数；0 表示全部")
@@ -92,7 +94,7 @@ def main(argv=None):
         parser.error("--asset-config and --plan are required")
     started = time.time()
     state = load_asset(args.asset_config, args.root)
-    scene = sc.build(state, io.read_json(args.plan), strands=args.strands or None)
+    scene = sc.build(state, io.read_json(args.plan), strands=args.strands or None, script=io.read_json(args.script) if args.script else None)
     if not scene.steps:
         raise SystemExit("这份方案里没有会改变长度的剪发步骤")
     frames_dir.mkdir(parents=True, exist_ok=True)

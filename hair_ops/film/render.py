@@ -1,10 +1,14 @@
-"""Rasterised hair for the film.
+"""Rasterised hair, hands and tools for the film.
 
 Strands are drawn as one-pixel lines into a supersampled target, shaded with
 a Kajiya-Kay style model (diffuse and two highlights that follow the strand
 direction) and shadowed by a deep opacity map, which counts how much hair
-lies between a point and the key light. All motion happens in the vertex
-shader from a few per-strand textures, so a frame uploads no geometry.
+lies between a point and the key light. Every strand's motion is computed in
+the vertex shader from per-strand textures written once per step: the comb
+front travelling out along the strand, the hold, the cut, the release, the
+clip that keeps waiting subsections out of the way. A frame uploads no hair
+geometry; the comb, the hand and the scissors are small meshes placed per
+frame.
 """
 from __future__ import annotations
 
@@ -18,59 +22,151 @@ LAYERS = (.004, .014, .04, .11)        # deep-opacity layer depths behind the fi
 HAIR_COLOR = (.088, .044, .022)
 TINT_COLOR = (.36, .165, .045)
 GUIDE_COLOR = (.42, .92, .80)
-SCISSORS = 1.35                        # drawn larger than life so they read at film size
+SKIN = (.33, .25, .21)
+SCISSORS = 1.2                         # drawn a little larger than life so they read at film size
+MOVING, HELD, CLIPPED = 4, 8, 16       # strand flags (1: in the step's section, 2: cut in this step)
 
 STRAND = """
-uniform sampler2D s_root, s_dir, s_keep, s_cut0, s_cut1;
+uniform sampler2D s_root, s_a, s_b, s_c, s_d, s_e, s_curve, s_zone;
 uniform float u_time;
-uniform vec4 u_pose;
+uniform vec2 u_clip;
+uniform vec3 u_head_c, u_head_r;
 in vec3 in_pos; in vec2 in_sid; in vec3 in_tan;
-struct Strand { vec4 root; vec4 dir; vec4 keep; vec3 cut0; vec3 cut1; bool selected; bool changed; bool lifted; };
+struct Strand {
+    int id; vec3 root; float seed; vec3 dir; float t_lift; float kb; float ka; int flags; float len;
+    float t_cut; float t_rel; float comb; float cmax; vec3 squeeze; float sf; vec3 bun; float t_drop;
+};
 Strand fetch_strand() {
-    int id = int(in_sid.y + .5);
-    ivec2 uv = ivec2(id % %(W)d, id / %(W)d);
-    Strand s;
-    s.root = texelFetch(s_root, uv, 0); s.dir = texelFetch(s_dir, uv, 0); s.keep = texelFetch(s_keep, uv, 0);
-    s.cut0 = texelFetch(s_cut0, uv, 0).xyz; s.cut1 = texelFetch(s_cut1, uv, 0).xyz;
-    float flags = s.keep.z;
-    s.lifted = flags >= 3.5; if (s.lifted) flags -= 4.;
-    s.changed = flags >= 1.5; if (s.changed) flags -= 2.;
-    s.selected = flags >= .5;
-    return s;
+    Strand S;
+    S.id = int(in_sid.y + .5);
+    ivec2 uv = ivec2(S.id % %(W)d, S.id / %(W)d);
+    vec4 r = texelFetch(s_root, uv, 0), a = texelFetch(s_a, uv, 0), b = texelFetch(s_b, uv, 0), c = texelFetch(s_c, uv, 0);
+    S.root = r.xyz; S.seed = r.w; S.dir = a.xyz; S.t_lift = a.w;
+    S.kb = b.x; S.ka = b.y; S.flags = int(b.z + .5); S.len = b.w;
+    S.t_cut = c.x; S.t_rel = c.y; S.comb = max(c.z, 1e-3); S.cmax = c.w;
+    S.squeeze = vec3(0.); S.sf = 0.; S.bun = vec3(0.); S.t_drop = 1e6;
+    if ((S.flags & 4) != 0) {
+        vec4 d = texelFetch(s_d, uv, 0), e = texelFetch(s_e, uv, 0);
+        S.squeeze = d.xyz; S.sf = d.w; S.bun = e.xyz; S.t_drop = e.w;
+    }
+    return S;
 }
-"""
+vec3 curve_at(int id, float s, float len) {           // the strand's natural shape at arc length s
+    float x = clamp(s / max(len, 1e-5), 0., 1.) * 63.;
+    int k = min(int(x), 62);
+    ivec2 a = ivec2((id % 16) * 64 + k, id / 16);
+    return mix(texelFetch(s_curve, a, 0).xyz, texelFetch(s_curve, a + ivec2(1, 0), 0).xyz, x - float(k));
+}
+float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
+float settle(float x) { x = clamp(x, 0., 1.); float y = x - 1.; return 1. + 2. * y * y * y + y * y; }   // overshoots a little
+vec3 push_out(vec3 p, float margin) {                 // keep moving hair outside the skull
+    vec3 q = (p - u_head_c) / u_head_r;
+    float r = length(q), limit = 1. + margin;
+    if (r < limit && p.z > u_head_c.z - .55 * u_head_r.z) p = u_head_c + q * (limit / max(r, 1e-4)) * u_head_r;
+    return p;
+}
+vec3 held_at(Strand S, vec3 t0, float s) {            // combed out along dir, leaving the scalp along its natural tangent
+    const float b = .016;
+    return S.root + S.dir * s + (t0 - S.dir) * b * (1. - exp(-s / b));
+}
+vec3 bun_at(Strand S, float s) {                      // clipped up: along the scalp to the clip, then wound round it
+    vec3 w = normalize(S.bun - u_head_c);
+    float d = length(S.bun - S.root) * 1.25 + .01;
+    if (s <= d) {
+        float f = s / d;
+        return push_out(mix(S.root, S.bun, f), .02 + .05 * sin(3.14159 * f));
+    }
+    vec3 u = normalize(cross(w, vec3(.31, .52, .79))), v = cross(w, u);
+    float t = s - d, angle = t / .012 + S.seed * 6.2832, radius = .009 + .007 * fract(S.seed * 17.3);
+    return S.bun + (cos(angle) * u + sin(angle) * v) * radius + w * min(t * .06, .02);
+}
+vec3 pose(Strand S, float s, vec3 nat, float u) {
+    if ((S.flags & 4) == 0) return nat;
+    bool held = (S.flags & 8) != 0;
+    float x = (u - S.t_lift) / S.comb;
+    float c = x <= 0. ? 0. : S.cmax * ease(x);       // how far along the strand the comb has come
+    vec3 lifted = nat;
+    if (c > 0.) {
+        if (held) {
+            vec3 t0 = normalize(curve_at(S.id, S.len / 63., S.len) - curve_at(S.id, 0., S.len) + vec3(1e-7));
+            lifted = s <= c ? held_at(S, t0, s) : held_at(S, t0, c) + nat - curve_at(S.id, c, S.len);
+        } else {
+            lifted = nat + S.squeeze * smoothstep(S.sf - .07, S.sf - .005, min(s, c));
+        }
+    }
+    float r = (u - S.t_rel - .6 * s) / .5;
+    float back = r <= 0. ? 0. : settle(r);
+    vec3 p = mix(lifted, nat, back);
+    if (held && c > 0.) p = mix(p, push_out(p, .015), clamp(1. - back, 0., 1.));
+    float tau = r * .5 - .5;
+    if (tau > 0.) {                                     // a small swing as the strand settles
+        vec3 across = normalize(cross(vec3(0., 0., 1.), S.root - u_head_c) + vec3(1e-5));
+        p += across * (held ? .007 : .003) * (s / max(S.len, .05)) * exp(-3.5 * tau) * sin(9. * tau + S.seed * 6.2832);
+    }
+    if ((S.flags & 16) != 0) {
+        float into = ease((u - u_clip.x - .3 * S.seed) / (u_clip.y - u_clip.x));
+        float out_ = (u - S.t_drop - .5 * s) / .5;
+        float k = into * (1. - (out_ <= 0. ? 0. : settle(out_)));
+        if (abs(k) > 1e-4) p = push_out(mix(p, bun_at(S, s), k), .012 * clamp(abs(k) * 3., 0., 1.));
+    }
+    return p;
+}
+""".replace("%(W)d", str(TEX_W))
 
 HAIR_VS = "#version 330\n" + STRAND + """
 uniform mat4 u_mvp;
-out vec3 v_pos; out vec3 v_tan; out vec4 v_info;
+out vec3 v_pos; out vec3 v_tan; out vec4 v_info; out vec4 v_zone; out float v_active;
 void main() {
-    Strand s = fetch_strand();
-    float tc = s.dir.w;
-    bool cut = s.changed && u_time >= tc;
-    float keep = cut ? s.keep.y : s.keep.x;
-    float held = s.lifted ? smoothstep(tc + u_pose.x, tc + u_pose.y, u_time) * (1. - smoothstep(tc + u_pose.z, tc + u_pose.w, u_time)) : 0.;
-    vec3 natural = in_sid.x > keep ? (cut ? s.cut1 : s.cut0) : in_pos;
-    vec3 p = mix(natural, s.root.xyz + s.dir.xyz * min(in_sid.x, keep), held);
-    v_pos = p; v_tan = mix(in_tan, s.dir.xyz, held);
-    v_info = vec4(s.root.w, s.selected ? 1. : 0., in_sid.x / max(s.keep.w, 1e-4), 1.);
+    Strand S = fetch_strand();
+    float s = in_sid.x;
+    v_active = (S.flags & 4) != 0 ? smoothstep(S.t_lift - .45, S.t_lift, u_time) * (1. - smoothstep(S.t_rel + .2, S.t_rel + .8, u_time)) : 0.;
+    bool cut = (S.flags & 2) != 0 && u_time >= S.t_cut;
+    float keep = cut ? S.ka : S.kb;
+    float at = min(s, keep);
+    vec3 nat = s > keep ? curve_at(S.id, keep, S.len) : in_pos;
+    vec3 p = pose(S, at, nat, u_time);
+    vec3 T = in_tan;
+    if ((S.flags & 4) != 0) {
+        float before = max(at - .006, 0.);
+        vec3 d = p - pose(S, before, curve_at(S.id, before, S.len), u_time);
+        if (dot(d, d) > 1e-12) T = normalize(d);
+    }
+    v_pos = p; v_tan = T;
+    v_info = vec4(S.seed, (S.flags & 1) != 0 ? 1. : 0., s / max(S.len, 1e-4), 1.);
+    v_zone = texelFetch(s_zone, ivec2(S.id % %(W)d, S.id / %(W)d), 0);
     gl_Position = u_mvp * vec4(p, 1.);
 }
-"""
+""".replace("%(W)d", str(TEX_W))
 
 TAIL_VS = "#version 330\n" + STRAND + """
-uniform mat4 u_mvp; uniform float u_fall; uniform vec3 u_head; uniform float u_floor;
-out vec3 v_pos; out vec3 v_tan; out vec4 v_info;
+uniform mat4 u_mvp; uniform float u_fall, u_floor;
+out vec3 v_pos; out vec3 v_tan; out vec4 v_info; out vec4 v_zone; out float v_active;
+vec3 rotate(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1. - cos(a)); }
 void main() {
-    Strand s = fetch_strand();
-    float tau = u_time - s.dir.w;
-    if (tau < 0. || tau > u_fall) { gl_Position = vec4(2., 2., 2., 1.); v_info = vec4(0.); v_pos = vec3(0.); v_tan = vec3(0., 0., 1.); return; }
-    vec3 natural = in_sid.x <= s.keep.y ? s.cut1 : (in_sid.x >= s.keep.x ? s.cut0 : in_pos);
-    vec3 p = s.lifted ? s.root.xyz + s.dir.xyz * clamp(in_sid.x, s.keep.y, s.keep.x) : natural;
-    vec3 away = normalize(vec3(p.xy - u_head.xy, 0.) + vec3(1e-5, 0., 0.));
-    p += away * (.04 + .14 * s.root.w) * tau;
-    p.z = max(p.z - 1.3 * tau * tau, u_floor + .003 + .006 * s.root.w);     // slowed gravity so the fall reads
-    v_pos = p; v_tan = s.lifted ? s.dir.xyz : in_tan;
-    v_info = vec4(s.root.w, 1., in_sid.x / max(s.keep.w, 1e-4), 1. - smoothstep(.55 * u_fall, u_fall, tau));
+    Strand S = fetch_strand();
+    float tau = u_time - S.t_cut;
+    v_zone = vec4(0.); v_active = 1.;
+    if ((S.flags & 2) == 0 || tau < 0. || tau > u_fall) {
+        gl_Position = vec4(2., 2., 2., 1.); v_info = vec4(0.); v_pos = vec3(0.); v_tan = vec3(0., 0., 1.); return;
+    }
+    float s = clamp(in_sid.x, S.ka, S.kb);
+    vec3 nat = (in_sid.x >= S.ka && in_sid.x <= S.kb) ? in_pos : curve_at(S.id, s, S.len);
+    vec3 p = pose(S, s, nat, S.t_cut);                 // the cut piece as it was when the scissors closed
+    float mid = .5 * (S.ka + S.kb);
+    vec3 m = pose(S, mid, curve_at(S.id, mid, S.len), S.t_cut);
+    float land = sqrt(max(m.z - u_floor, 0.) / 1.4);
+    float t = min(tau, land);
+    vec3 axis = normalize(vec3(sin(S.seed * 91.7), cos(S.seed * 53.3), sin(S.seed * 27.1) + .2));
+    float spin = (1.5 + 4. * fract(S.seed * 13.7)) * (fract(S.seed * 7.1) > .5 ? 1. : -1.);
+    vec3 r = rotate(p - m, axis, spin * t);
+    vec3 away = (S.flags & 8) != 0 ? S.dir : normalize(vec3(m.xy - u_head_c.xy, 0.) + vec3(1e-5, 0., 0.));
+    vec3 c = m + away * .07 * t;
+    c.z -= 1.4 * t * t;                                 // slowed gravity so the fall reads
+    p = c + r;
+    if (tau > land) p.z = u_floor + .002 + .004 * S.seed + (p.z - c.z) * .12;
+    p.z = max(p.z, u_floor + .0015);
+    v_pos = p; v_tan = normalize(r + vec3(1e-6));
+    v_info = vec4(S.seed, 1., s / max(S.len, 1e-4), 1. - smoothstep(.6 * u_fall, u_fall, tau));
     gl_Position = u_mvp * vec4(p, 1.);
 }
 """
@@ -94,7 +190,7 @@ float hair_light(vec3 p) {              // transmittance through the hair in fro
     }
     return exp(-u_density * total * .25);
 }
-float mesh_light(vec3 p) {              // soft shadow of the bust and the scissors
+float mesh_light(vec3 p) {              // soft shadow of the bust, the hand and the tools
     vec3 c = (u_light * vec4(p, 1.)).xyz * .5 + .5;
     float lit = 0.;
     for (int i = 0; i < 4; i++) lit += c.z - .0035 <= texture(s_mesh, c.xy + TAPS[i] * u_texel * 1.5).r ? 1. : 0.;
@@ -104,8 +200,8 @@ vec3 encode(vec3 c) { return pow(c / (1. + .30 * c), vec3(1. / 2.2)); }
 """
 
 HAIR_FS = "#version 330\n" + LIGHTING + """
-uniform vec3 u_base, u_tint; uniform float u_tint_gain, u_dim;
-in vec3 v_pos; in vec3 v_tan; in vec4 v_info;
+uniform vec3 u_base, u_tint; uniform float u_tint_gain, u_dim, u_zone_gain;
+in vec3 v_pos; in vec3 v_tan; in vec4 v_info; in vec4 v_zone; in float v_active;
 out vec4 f_color;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
@@ -113,6 +209,8 @@ void main() {
     vec3 T = normalize(v_tan), V = normalize(u_eye - v_pos), N = normalize(v_pos - u_head);
     vec3 base = u_base * (.72 + .62 * v_info.x) * mix(.85, 1.25, clamp(v_info.z, 0., 1.));
     base = v_info.y > .5 ? mix(base, u_tint * (.6 + .5 * v_info.x), .8 * u_tint_gain) : base * u_dim;
+    base = mix(base, v_zone.rgb * (.55 + .45 * v_info.x), u_zone_gain * v_zone.w);
+    base *= 1. + .55 * v_active;                    // the subsection in hand reads a little lighter
     float shade = hair_light(v_pos) * mesh_light(v_pos);
     float tl = dot(T, u_key), tf = dot(T, u_fill), tr = dot(T, u_rim);
     float facing = clamp(dot(N, u_key) * .5 + .5, 0., 1.);
@@ -146,7 +244,7 @@ void main() { vec4 p = u_model * vec4(in_pos, 1.); v_pos = p.xyz; v_normal = mat
 """
 
 MESH_FS = "#version 330\n" + LIGHTING + """
-uniform vec3 u_color; uniform float u_metal;
+uniform vec3 u_color; uniform float u_metal, u_skin;
 in vec3 v_pos; in vec3 v_normal;
 out vec4 f_color;
 void main() {
@@ -155,8 +253,10 @@ void main() {
     float shade = hair_light(v_pos) * mesh_light(v_pos + N * .006);
     float spec = pow(max(dot(N, normalize(u_key + V)), 0.), mix(28., 90., u_metal));
     float sky = .5 + .5 * N.z, fres = pow(1. - max(dot(N, V), 0.), 3.);
-    vec3 c = u_color * (mix(.30, .16, u_metal) * mix(.55, 1., sky) + mix(1.9, .9, u_metal) * shade * max(dot(N, u_key), 0.) + .30 * max(dot(N, u_fill), 0.))
-           + shade * spec * mix(.05, .9, u_metal) + mix(.03, .30, u_metal) * fres * mix(.25, 1., sky) + u_metal * .22 * sky * u_color;
+    float wrap = mix(max(dot(N, u_key), 0.), clamp((dot(N, u_key) + .35) / 1.35, 0., 1.), u_skin);   // skin scatters light round the edge
+    vec3 c = u_color * (mix(.30, .16, u_metal) * mix(.55, 1., sky) + mix(1.9, .9, u_metal) * shade * wrap + .30 * max(dot(N, u_fill), 0.))
+           + shade * spec * mix(.05, .9, u_metal) + mix(.03, .30, u_metal) * fres * mix(.25, 1., sky) + u_metal * .22 * sky * u_color
+           + u_skin * vec3(.10, .03, .02) * fres;
     f_color = vec4(encode(c), 1.);
 }
 """
@@ -194,7 +294,7 @@ void main() {
 
 def look_at(eye, target, up=(0, 0, 1.)):
     forward = unit(np.asarray(target, float) - eye)
-    side = unit(np.cross(forward, up))
+    side = unit(np.cross(forward, up), [1., 0, 0])
     upward = np.cross(side, forward)
     m = np.eye(4)
     m[0, :3], m[1, :3], m[2, :3] = side, upward, -forward
@@ -219,6 +319,8 @@ def orthographic(half, near, far):
     return m
 
 
+# ---- meshes --------------------------------------------------------------------------------------------------
+
 def _vertex_normals(vertices, faces):
     normals = np.zeros_like(vertices)
     face = np.cross(vertices[faces[:, 1]] - vertices[faces[:, 0]], vertices[faces[:, 2]] - vertices[faces[:, 0]])
@@ -227,11 +329,97 @@ def _vertex_normals(vertices, faces):
     return unit(normals, [0, 0, 1.])
 
 
+def _smooth(vertices, faces):
+    """Triangle soup with averaged vertex normals, as rows of position and normal."""
+    return np.hstack((vertices, _vertex_normals(vertices, faces)))[faces.reshape(-1)].astype("f4")
+
+
 def _flat_mesh(triangles):
     """Vertex and normal arrays for faceted triangles (each row of `triangles` is three points)."""
     triangles = np.asarray(triangles, float)
     normal = unit(np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]), [0, 0, 1.])
     return np.hstack((triangles.reshape(-1, 3), np.repeat(normal, 3, axis=0))).astype("f4")
+
+
+def _lathe(profile, around=16):
+    """Surface of revolution about +X from (x, radius) rows; the ends close at radius 0."""
+    profile = np.asarray(profile, float)
+    angle = np.linspace(0, 2 * np.pi, around, endpoint=False)
+    vertices = np.array([[x, r * np.cos(a), r * np.sin(a)] for x, r in profile for a in angle])
+    faces = []
+    for i in range(len(profile) - 1):
+        for j in range(around):
+            a, b = i * around + j, i * around + (j + 1) % around
+            faces += [[a, a + around, b], [b, a + around, b + around]]
+    return vertices, np.array(faces)
+
+
+def _place(vertices, start, end):
+    """Rotate +X onto the segment start-end and move it there."""
+    axis = unit(np.asarray(end, float) - start)
+    other = np.array([0, 0, 1.]) if abs(axis[2]) < .9 else np.array([0, 1., 0])
+    side = unit(np.cross(other, axis))
+    up = np.cross(axis, side)
+    return vertices @ np.vstack((axis, side, up)) + start
+
+
+def _capsule(start, end, r0, r1, around=14, cap=5):
+    length = np.linalg.norm(np.asarray(end, float) - start)
+    theta = np.linspace(0, np.pi / 2, cap)
+    profile = [(-r0 * np.cos(t), r0 * np.sin(t)) for t in theta] + [(length + r1 * np.sin(t), r1 * np.cos(t)) for t in theta]
+    vertices, faces = _lathe(profile, around)
+    return _place(vertices, np.asarray(start, float), end), faces
+
+
+def _ellipsoid(center, radii, around=20, rings=12):
+    theta = np.linspace(0, np.pi, rings)
+    vertices, faces = _lathe([(-np.cos(t), np.sin(t)) for t in theta], around)
+    return vertices * radii + center, faces
+
+
+def _merge(parts):
+    vertices, faces, offset = [], [], 0
+    for v, f in parts:
+        vertices.append(v)
+        faces.append(f + offset)
+        offset += len(v)
+    return np.vstack(vertices), np.vstack(faces)
+
+
+def hand_mesh():
+    """A relaxed hand holding a subsection between index and middle finger.
+
+    Local frame: fingers along +X from the knuckles at the origin, the hair passes between index (+Y) and
+    middle finger (-Y) in the plane Y = 0, the palm faces +Z (the tips side), where ring and little finger curl.
+    """
+    r, gap = .0085, .0016
+    y = lambda k: -(r + gap) - 2 * r * k - .0012 * k
+    parts = [
+        _capsule([0, r + gap, 0], [.040, r + gap, 0], r, r * .95), _capsule([.040, r + gap, 0], [.071, r + gap, 0], r * .95, r * .84),
+        _capsule([0, y(0), 0], [.044, y(0), 0], r, r * .95), _capsule([.044, y(0), 0], [.078, y(0), 0], r * .95, r * .84),
+        _capsule([0, y(1), .002], [.034, y(1), .012], r * .95, r * .9), _capsule([.034, y(1), .012], [.042, y(1), .038], r * .9, r * .8),
+        _capsule([-.006, y(2), .004], [.022, y(2), .015], r * .82, r * .78), _capsule([.022, y(2), .015], [.026, y(2), .034], r * .78, r * .7),
+        _capsule([-.066, .024, .006], [-.034, .040, .013], .0105, .0095), _capsule([-.034, .040, .013], [-.008, .041, .017], .0095, .0085),
+        _ellipsoid(np.array([-.042, -.017, .004]), np.array([.048, .045, .016])),
+        _capsule([-.078, -.017, .003], [-.118, -.019, .001], .022, .021, around=18),            # wrist
+    ]
+    return _smooth(*_merge(parts))
+
+
+def _box(center, half):
+    c, h = np.asarray(center, float), np.asarray(half, float)
+    corners = c + h * np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    return [[corners[a], corners[b], corners[d]] for a, b, d, _ in quads] + [[corners[a], corners[d], corners[e]] for a, _, d, e in
+                                                                               [(q[0], q[1], q[2], q[3]) for q in quads]]
+
+
+def comb_mesh():
+    """A cutting comb. Local frame: spine along X, teeth along Y crossing the plane Y = 0, thickness along Z."""
+    triangles = _box([0, -.017, 0], [.072, .006, .0022])
+    for x in np.linspace(-.066, .066, 30):
+        triangles += _box([x, -.001, 0], [.0009, .012, .0014])
+    return _flat_mesh(triangles)
 
 
 def _scissor_half():
@@ -255,6 +443,12 @@ def _scissor_half():
     return _flat_mesh(blade + shank), _flat_mesh(ring)
 
 
+def frame(x, y, z, origin, scale=1.):
+    m = np.eye(4)
+    m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = np.asarray(x) * scale, np.asarray(y) * scale, np.asarray(z) * scale, origin
+    return m
+
+
 def offscreen_context():
     """A headless OpenGL context on the first EGL device that opens.
 
@@ -272,6 +466,60 @@ def offscreen_context():
     raise RuntimeError("no usable EGL device (" + "; ".join(errors[:3]) + ")")
 
 
+# ---- props over a pass ---------------------------------------------------------------------------------------
+
+def _nominal(p, u):
+    return (u - p.at(0.)) / p.scale
+
+
+def props(p, u, kind, eye=None):
+    """Model matrices of comb, hand and scissors halves for a pass at step-local time u (absent ones are None).
+
+    The hand reaches in from whichever end of the finger line is farther from the camera, so it does not cover the hair.
+    """
+    tau = _nominal(p, u)
+    out = {"comb": None, "hand": None, "scissors": None}
+    A, N, D, F, hw = p.axis, p.normal, p.hair, p.finger, p.half_width
+    if eye is not None and np.dot(-A, np.asarray(eye) - F) > 0:
+        A, N = -A, -N
+    if kind != "point":
+        if sc.COMB[0] - .12 < tau < sc.FINGERS[1] + .25:
+            enter, leave = sc._ease((tau - sc.COMB[0] + .12) / .2), sc._ease((tau - sc.FINGERS[1]) / .25)
+            progress = sc._ease((tau - sc.COMB[0]) / (sc.COMB[1] - sc.COMB[0])) * (len(p.comb_path) - 1)
+            i = min(int(progress), len(p.comb_path) - 2)
+            at = p.comb_path[i] * (1 - (progress - i)) + p.comb_path[i + 1] * (progress - i)
+            at = at + N * (.06 * (1 - enter) + .09 * leave)
+            out["comb"] = frame(A, N, D, at)
+        if sc.FINGERS[0] < tau < sc.RELEASE + .4:
+            enter, leave = sc._ease((tau - sc.FINGERS[0]) / (sc.FINGERS[1] - sc.FINGERS[0])), sc._ease((tau - sc.RELEASE) / .4)
+            scale = float(np.clip((2 * hw + .024) / .075, .8, 1.05))
+            knuckles = F - A * (hw + .014) - A * (.11 * (1 - enter) + .14 * leave) + D * (.025 * (1 - enter) + .03 * leave)
+            out["hand"] = frame(A, N, D, knuckles, scale)
+    if sc.CUT[0] - .3 < tau < sc.CUT[1] + .25:
+        enter, leave = sc._ease((tau - sc.CUT[0] + .3) / .3), sc._ease((tau - sc.CUT[1]) / .25)
+        travel = sc._ease((tau - sc.CUT[0]) / (sc.CUT[1] - sc.CUT[0]))
+        cutting = sc.CUT[0] <= tau <= sc.CUT[1]
+        opening = np.radians(5 + (24 * (.5 + .5 * np.sin(2 * np.pi * 3.2 * tau)) if cutting else 16))
+        if kind == "point":                          # tips pointing up into the ends
+            forward, side, axis = -D, N, A
+            pivot = F + D * (.075 * SCISSORS) + A * (-hw + 2 * hw * travel)
+        else:
+            forward, side, axis = A, N, D
+            pivot = F + D * (p.cut_offset + .003) + A * (-hw - .055 * SCISSORS + 2 * hw * travel)
+        pivot = pivot + D * (.08 * (1 - enter) + .1 * leave)
+        base = frame(forward, side, axis, pivot, SCISSORS)
+        halves = []
+        for sign in (1., -1.):
+            c, s = np.cos(sign * opening / 2), np.sin(sign * opening / 2)
+            turn = np.eye(4)
+            turn[:2, :2] = [[c, -s], [s, c]]
+            lift = np.eye(4)
+            lift[2, 3] = sign * .0012
+            halves.append(base @ lift @ turn @ np.diag([1., sign, 1., 1.]))
+        out["scissors"] = halves
+    return out
+
+
 class Renderer:
     def __init__(self, scene, width=1920, height=1080, supersample=2, shadow_size=2048):
         import moderngl
@@ -281,6 +529,7 @@ class Renderer:
         self.info = f"{ctx.info['GL_RENDERER']} / {ctx.info['GL_VERSION']}"
         sample = scene.sample
         self.rows = -(-sample.count // TEX_W)
+        self.anchors = []
 
         # strands: position, (arc length, strand index), tangent
         owner = sample.strand_of_point()
@@ -296,10 +545,10 @@ class Renderer:
         self.lines = np.column_stack((start, start + 1))
         self.hair_vbo = ctx.buffer(vertices.tobytes())
         self.hair_ibo = ctx.buffer(self.lines.tobytes())
-        self.tail_ibo, self.tail_count = None, 0
+        self.tail_ibo = None
 
         def program(vs, fs):
-            return ctx.program(vertex_shader=vs.replace("%(W)d", str(TEX_W)), fragment_shader=fs)
+            return ctx.program(vertex_shader=vs, fragment_shader=fs)
         self.p_hair, self.p_tail = program(HAIR_VS, HAIR_FS), program(TAIL_VS, HAIR_FS)
         self.p_hair_depth, self.p_tail_depth = program(HAIR_VS, DEPTH_FS), program(TAIL_VS, DEPTH_FS)
         self.p_hair_opacity, self.p_tail_opacity = program(HAIR_VS, OPACITY_FS), program(TAIL_VS, OPACITY_FS)
@@ -322,22 +571,33 @@ class Renderer:
         angles = np.linspace(0, 2 * np.pi, 65)
         rim = np.column_stack((scene.center[0] + 1.1 * np.cos(angles), scene.center[1] + 1.1 * np.sin(angles), np.full(65, scene.floor_z)))
         middle = np.array([scene.center[0], scene.center[1], scene.floor_z])
-        floor = _flat_mesh([[middle, rim[i], rim[i + 1]] for i in range(64)])
-        self.v_floor, = mesh_vao(floor, self.p_floor)
+        self.v_floor, = mesh_vao(_flat_mesh([[middle, rim[i], rim[i + 1]] for i in range(64)]), self.p_floor)
         blade, ring = _scissor_half()
         self.v_blade, self.v_blade_depth = mesh_vao(blade, self.p_mesh, self.p_mesh_depth)
         self.v_ring, self.v_ring_depth = mesh_vao(ring, self.p_mesh, self.p_mesh_depth)
+        self.v_hand, self.v_hand_depth = mesh_vao(hand_mesh(), self.p_mesh, self.p_mesh_depth)
+        self.v_comb, self.v_comb_depth = mesh_vao(comb_mesh(), self.p_mesh, self.p_mesh_depth)
         self.flat_vbo = ctx.buffer(reserve=4096 * 12, dynamic=True)
         self.v_flat = ctx.vertex_array(self.p_flat, [(self.flat_vbo, "3f", "in_pos")])
         self.v_glow = ctx.vertex_array(self.p_glow, [(self.flat_vbo, "3f", "in_pos")])
         self.v_back = ctx.vertex_array(self.p_back, [(ctx.buffer(np.array([-1, -1, 3, -1, -1, 3], "f4").tobytes()), "2f", "in_xy")])
 
-        # per-strand textures, rewritten when the step changes
-        seed = np.random.default_rng(11).random(sample.count)
-        self.tex = {name: ctx.texture((TEX_W, self.rows), 4, dtype="f4") for name in ("root", "dir", "keep", "cut0", "cut1")}
-        for texture in self.tex.values():
-            texture.filter = (moderngl.NEAREST, moderngl.NEAREST)
-        self._write("root", np.c_[sample.roots, seed])
+        # per-strand textures: static ones now, the step's schedule when a step begins
+        def texture(size):
+            t = ctx.texture(size, 4, dtype="f4")
+            t.filter = (moderngl.NEAREST, moderngl.NEAREST)
+            return t
+        self.tex = {name: texture((TEX_W, self.rows)) for name in ("root", "a", "b", "c", "d", "e", "zone")}
+        self.tex["curve"] = texture((16 * sc.CURVE, -(-sample.count // 16)))
+        curves = np.zeros((self.tex["curve"].height * 16, sc.CURVE, 4), "f4")
+        curves[:sample.count, :, :3] = scene.curves
+        self.tex["curve"].write(curves.tobytes())
+        self._write("root", np.c_[sample.roots, np.random.default_rng(11).random(sample.count)])
+        zone = np.zeros((sample.count, 4))
+        for z in scene.zones:
+            zone[z.mask, :3] = (np.asarray(z.color) ** 2.2) * .14
+            zone[z.mask, 3] = 1.
+        self._write("zone", zone)
         self.loaded = None
 
         # targets
@@ -347,9 +607,9 @@ class Renderer:
         self.shadow_size = shadow_size
         self.first, self.mesh_depth = ctx.depth_texture((shadow_size,) * 2), ctx.depth_texture((shadow_size,) * 2)
         self.opacity = ctx.texture((shadow_size,) * 2, 4, dtype="f2")
-        for texture in (self.first, self.mesh_depth):
-            texture.compare_func = ""
-            texture.repeat_x = texture.repeat_y = False
+        for t in (self.first, self.mesh_depth):
+            t.compare_func = ""
+            t.repeat_x = t.repeat_y = False
         self.first.filter = (moderngl.NEAREST, moderngl.NEAREST)
         self.opacity.repeat_x = self.opacity.repeat_y = False
         self.fbo_first, self.fbo_mesh = ctx.framebuffer(depth_attachment=self.first), ctx.framebuffer(depth_attachment=self.mesh_depth)
@@ -366,23 +626,24 @@ class Renderer:
         """No step in progress: every strand simply ends at `keep`."""
         if self.loaded == key:
             return
-        sample = self.scene.sample
-        end = sample.point_at(keep)
-        self._write("dir", np.c_[np.zeros((sample.count, 3)), np.full(sample.count, sc.NEVER)])
-        self._write("keep", np.c_[keep, keep, np.zeros(sample.count), sample.length])
-        self._write("cut0", end)
-        self._write("cut1", end)
+        n = self.scene.sample.count
+        never = np.full(n, sc.NEVER)
+        self._write("a", np.c_[np.zeros((n, 3)), never])
+        self._write("b", np.c_[keep, keep, np.zeros(n), self.scene.sample.length])
+        self._write("c", np.c_[never, never, np.ones(n), np.zeros(n)])
         self.v_tail = None
         self.loaded = key
 
     def load_step(self, step):
         if self.loaded == ("step", step.index):
             return
-        sample = self.scene.sample
-        self._write("dir", np.c_[step.direction, step.cut_time])
-        self._write("keep", np.c_[step.keep_before, step.keep_after, step.selected + 2. * step.changed + 4. * step.lifted, sample.length])
-        self._write("cut0", step.cut_before)
-        self._write("cut1", step.cut_after)
+        st, sample = step.strand, self.scene.sample
+        flags = step.selected * 1. + step.changed * 2. + st["moving"] * MOVING + (st["moving"] & (step.kind == "held")) * HELD + st["clipped"] * CLIPPED
+        self._write("a", np.c_[st["direction"], st["t_lift"]])
+        self._write("b", np.c_[step.keep_before, step.keep_after, flags, sample.length])
+        self._write("c", np.c_[st["t_cut"], st["t_release"], st["comb_time"], st["c_max"]])
+        self._write("d", np.c_[st["squeeze"], st["finger_arc"]])
+        self._write("e", np.c_[st["bun"], st["t_drop"]])
         tails = self.lines[step.changed[self.segment_owner]]
         if self.tail_ibo is not None:
             self.tail_ibo.release()
@@ -403,38 +664,6 @@ class Renderer:
                 else:
                     program[name].value = value
 
-    def _scissors(self, step, local):
-        """Model matrices of the two halves while the scissors are in the picture, else None."""
-        appear, leave = step.cut_begin - .45, step.cut_begin + step.sweep + .35
-        if not appear < local < leave:
-            return None
-        u = step.sweep_fraction(local) * (len(step.path) - 1)
-        i = min(int(u), len(step.path) - 2)
-        w = u - i
-        position = step.path[i] * (1 - w) + step.path[i + 1] * w
-        axis = unit(step.path_axis[i] * (1 - w) + step.path_axis[i + 1] * w)
-        travel = step.path[min(i + 2, len(step.path) - 1)] - step.path[max(i - 1, 0)]
-        outward = unit(np.r_[position[:2] - self.scene.head[:2], 0.])
-        # blades lie along the cut line, across the strands, and are tipped a little towards the viewer's side
-        forward = unit(travel - axis * np.dot(travel, axis), np.cross(axis, outward))
-        side = np.cross(axis, forward)
-        presence = min(sc._ease((local - appear) / .45), sc._ease((leave - local) / .35))
-        position = position - forward * .05 * SCISSORS + outward * (.012 + .22 * (1 - presence))
-        cutting = step.cut_begin <= local <= step.cut_begin + step.sweep
-        opening = np.radians(4 + (26 * (.5 + .5 * np.sin(2 * np.pi * 3.1 * local)) if cutting else 14))
-        frame = np.eye(4)
-        frame[:3, 0], frame[:3, 1], frame[:3, 2], frame[:3, 3] = forward * SCISSORS, side * SCISSORS, axis * SCISSORS, position
-        halves = []
-        for sign in (1., -1.):
-            c, s = np.cos(sign * opening / 2), np.sin(sign * opening / 2)
-            turn = np.eye(4)
-            turn[:2, :2] = [[c, -s], [s, c]]
-            flip = np.diag([1., sign, 1., 1.])
-            lift = np.eye(4)
-            lift[2, 3] = sign * .0012
-            halves.append(frame @ lift @ turn @ flip)
-        return halves
-
     def _draw_flat(self, points, mode, mvp, color, width=1.):
         data = np.ascontiguousarray(points, dtype="f4")
         self.flat_vbo.write(data.tobytes())
@@ -442,66 +671,107 @@ class Renderer:
         self.ctx.line_width = width
         self.v_flat.render(mode, vertices=len(data))
 
-    def _draw_guide(self, step, local, mvp):
-        gl, guide = self.gl, step.guide
-        strength = min(sc._ease((local - sc.FOCUS * .45) / .6), sc._ease((step.cut_begin + step.sweep + .7 - local) / .6))
-        if guide is None or strength <= 0:
-            return
-        colour = lambda alpha: (*GUIDE_COLOR, alpha * strength)
-        if guide["type"] == "fan":
-            rim = guide["rim"]
-            self._draw_flat(np.vstack((guide["apex"], rim, rim[:1] if guide["closed"] else rim[-1:])), gl.TRIANGLE_FAN, mvp, colour(.085))
-            self._draw_flat(rim, gl.LINE_LOOP if guide["closed"] else gl.LINE_STRIP, mvp, colour(.95), 2. * self.ss)
-        elif guide["type"] == "patch":
-            corners = guide["corners"]
-            self._draw_flat(corners[[0, 1, 2, 0, 2, 3]], gl.TRIANGLES, mvp, colour(.13))
-            self._draw_flat(corners, gl.LINE_LOOP, mvp, colour(.95), 2. * self.ss)
-        else:
-            self.flat_vbo.write(np.asarray(guide["at"], "f4").tobytes())
-            self._set(self.p_glow, u_mvp=mvp, u_color=colour(.95), u_size=34. * self.ss)
-            self.v_glow.render(gl.POINTS, vertices=1)
+    def _glow(self, point, mvp, alpha, size):
+        self.flat_vbo.write(np.asarray(point, "f4").tobytes())
+        self._set(self.p_glow, u_mvp=mvp, u_color=(*GUIDE_COLOR, alpha), u_size=size * self.ss)
+        self.v_glow.render(self.gl.POINTS, vertices=1)
+
+    def _project(self, point, mvp):
+        clip = mvp @ np.r_[point, 1.]
+        if clip[3] <= 0:
+            return None
+        ndc = clip[:3] / clip[3]
+        return (ndc[0] * .5 + .5) * self.size[0], (.5 - ndc[1] * .5) * self.size[1]
+
+    def _guides(self, step, local, mvp):
+        gl = self.gl
+        strength = min(sc._ease((local - .5) / .7), sc._ease((step.duration - .6 - local) / .6))
+        guide = step.guide
+        if guide and strength > 0:
+            if guide["type"] == "line":
+                self._draw_flat(guide["points"], gl.LINE_LOOP if guide["closed"] else gl.LINE_STRIP, mvp, (*GUIDE_COLOR, .55 * strength), 2. * self.ss)
+            elif guide["type"] == "point":
+                self._glow(guide["at"], mvp, .95 * strength, 30.)
+        for p in step.passes:
+            tau = _nominal(p, local)
+            if sc.FINGERS[1] - .15 < tau < sc.CUT[1] + .2 and p.cuts:
+                fade = min(sc._ease((tau - sc.FINGERS[1] + .15) / .2), sc._ease((sc.CUT[1] + .2 - tau) / .2))
+                base = p.finger + p.hair * p.cut_offset
+                self._draw_flat([base - p.axis * p.half_width, base + p.axis * p.half_width], gl.LINES, mvp, (*GUIDE_COLOR, .95 * fade), 2.5 * self.ss)
+            if p.detail and step.kind == "held" and sc.COMB[1] - .1 < tau < sc.RELEASE:
+                fade = min(sc._ease((tau - sc.COMB[1] + .1) / .3), sc._ease((sc.RELEASE - tau) / .3))
+                root, fall, lift = p.root, p.fall, p.lift
+                arc = [root + .045 * unit(np.cos(a) * fall + np.sin(a) * unit(lift - fall * np.dot(lift, fall), lift))
+                       for a in np.linspace(0, np.radians(p.elevation), 24)]
+                self._draw_flat([root, root + fall * .07], gl.LINES, mvp, (1., 1., 1., .55 * fade), 1.5 * self.ss)
+                self._draw_flat([root, root + lift * .09], gl.LINES, mvp, (*GUIDE_COLOR, .9 * fade), 2. * self.ss)
+                self._draw_flat(arc, gl.LINE_STRIP, mvp, (*GUIDE_COLOR, .9 * fade), 2. * self.ss)
+                label = self._project(arc[len(arc) // 2] + unit(arc[len(arc) // 2] - root) * .02, mvp)
+                zero = self._project(root + fall * .08, mvp)
+                if label:
+                    self.anchors.append(("angle", label, f"{p.elevation:.0f}°", fade))
+                if zero:
+                    self.anchors.append(("zero", zero, "0°", fade * .8))
+
+    def view(self, t):
+        """Eye, view and projection matrices at time t."""
+        azimuth, elevation, target, framed = sc.camera(self.scene, t)
+        a, e = np.radians(azimuth), np.radians(elevation)
+        fov = 25.
+        reach = framed / np.sin(np.radians(fov / 2)) * 1.2
+        outward = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
+        eye = np.asarray(target) + reach * outward
+        view = look_at(eye, target)
+        return eye, outward, view, perspective(fov, self.size[0] / self.size[1], reach * .08, reach * 4, shift_x=.17) @ view
 
     def render(self, t, *, keep=None, key=None):
         """One frame as an (H, W, 3) uint8 image. `keep` forces a still state (used for the before/after wipe)."""
         gl, ctx, scene = self.gl, self.ctx, self.scene
         kind, step, local = sc.moment(scene, t)
+        self.anchors = []
         if keep is not None:
             step, local = None, 0.
             self.load_static(keep, key)
         elif step is None:
-            if kind == "intro" or not scene.steps:
+            if kind in ("intro", "sections") or not scene.steps:
                 self.load_static(scene.sample.length, "original")
             else:
-                self.load_static(scene.steps[-1].keep_after, "final")
+                self.load_static(scene.final_keep, "final")
         else:
             self.load_step(step)
-        tails = step is not None and self.v_tail is not None and step.cut_begin <= local <= step.cut_begin + step.sweep + sc.FALL + .1
-        scissors = self._scissors(step, local) if step is not None else None
-
         # camera and lights; the key light travels with the camera so every side of the head is lit the same way
-        azimuth, elevation, target, framed = sc.camera(scene, t)
-        a, e = np.radians(azimuth), np.radians(elevation)
-        fov = 25.
-        reach = framed / np.sin(np.radians(fov / 2)) * 1.2
-        outward = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
-        eye = target + reach * outward
-        view = look_at(eye, target)
-        mvp = perspective(fov, self.size[0] / self.size[1], reach * .1, reach * 4, shift_x=.17) @ view
+        eye, outward, view, mvp = self.view(t)
+        tails = step is not None and self.v_tail is not None
+        meshes = []                                                  # (vao, depth vao, model, colour, metal, skin)
+        if step is not None:
+            for p in step.passes:
+                if not (p.at(0) - .2 < local < p.end):
+                    continue
+                parts = props(p, local, step.kind, eye)
+                if parts["comb"] is not None:
+                    meshes.append((self.v_comb, self.v_comb_depth, parts["comb"], (.025, .025, .028), .15, 0.))
+                if parts["hand"] is not None:
+                    meshes.append((self.v_hand, self.v_hand_depth, parts["hand"], SKIN, 0., 1.))
+                for half in parts["scissors"] or ():
+                    meshes.append((self.v_blade, self.v_blade_depth, half, (.36, .38, .41), 1., 0.))
+                    meshes.append((self.v_ring, self.v_ring_depth, half, (.07, .07, .08), .35, 0.))
+
         right, up = view[0, :3], view[1, :3]
         key_dir = unit(outward * .62 - right * .55 + up * .62)
         fill_dir = unit(outward * .5 + right * .8 + up * .1)
         rim_dir = unit(-outward * .8 + up * .55 + right * .2)
-        half = scene.radius * 2.3
+        half = scene.radius * 2.6
         light = orthographic(half, .5, 2.5 + half) @ look_at(scene.center + key_dir * (1.5 + half * .5), scene.center, up=up)
         span = 2. + half
-        common = dict(u_time=float(local), u_pose=(sc.LIFT_START, sc.LIFT_DONE, sc.RELEASE_START, sc.RELEASE_DONE), u_fall=sc.FALL,
-                      u_head=scene.head, u_floor=float(scene.floor_z), u_eye=eye, u_key=key_dir, u_fill=fill_dir, u_rim=rim_dir,
+        clip = (sc.CLIP[0], sc.CLIP[1])
+        common = dict(u_time=float(local), u_clip=clip, u_fall=sc.FALL, u_head=scene.head, u_head_c=scene.head_center, u_head_r=scene.head_radii,
+                      u_floor=float(scene.floor_z), u_eye=eye, u_key=key_dir, u_fill=fill_dir, u_rim=rim_dir,
                       u_light=light, u_range=span, u_layers=LAYERS, u_density=1., u_texel=1. / self.shadow_size,
                       u_alpha=.05 * (self.shadow_size / 2048) * 173000 / max(scene.sample.count, 1),
-                      s_root=0, s_dir=1, s_keep=2, s_cut0=3, s_cut1=4, s_first=5, s_opacity=6, s_mesh=7)
-        for unit_index, name in enumerate(("root", "dir", "keep", "cut0", "cut1")):
+                      s_root=0, s_a=1, s_b=2, s_c=3, s_d=4, s_e=5, s_curve=6, s_zone=7, s_first=8, s_opacity=9, s_mesh=10)
+        for unit_index, name in enumerate(("root", "a", "b", "c", "d", "e", "curve", "zone")):
             self.tex[name].use(unit_index)
-        self.first.use(5); self.opacity.use(6); self.mesh_depth.use(7)
+        self.first.use(8); self.opacity.use(9); self.mesh_depth.use(10)
         for program in (*self.strand_programs, self.p_mesh, self.p_floor):
             self._set(program, **common)
         identity = np.eye(4)
@@ -517,15 +787,14 @@ class Renderer:
         if tails:
             self._set(self.p_tail_depth, u_mvp=light)
             self.v_tail_depth.render(gl.LINES)
-        # 2. bust and scissors seen from the key light
+        # 2. bust, hand and tools seen from the key light
         self.fbo_mesh.use()
         self.fbo_mesh.clear(depth=1.)
         self._set(self.p_mesh_depth, u_mvp=light, u_model=identity)
         self.v_bust_depth.render(gl.TRIANGLES)
-        for model in scissors or ():
+        for _, depth, model, *_ in meshes:
             self._set(self.p_mesh_depth, u_model=model)
-            self.v_blade_depth.render(gl.TRIANGLES)
-            self.v_ring_depth.render(gl.TRIANGLES)
+            depth.render(gl.TRIANGLES)
         # 3. how much hair lies within each layer behind that first surface
         self.fbo_opacity.use()
         self.fbo_opacity.clear(0., 0., 0., 0.)
@@ -550,31 +819,40 @@ class Renderer:
         self._set(self.p_floor, u_mvp=mvp, u_model=identity)
         self.v_floor.render(gl.TRIANGLES)
         ctx.disable(gl.BLEND)
-        self._set(self.p_mesh, u_mvp=mvp, u_model=identity, u_color=(.27, .265, .26), u_metal=0.)
+        self._set(self.p_mesh, u_mvp=mvp, u_model=identity, u_color=(.27, .265, .26), u_metal=0., u_skin=0.)
         self.v_bust.render(gl.TRIANGLES)
-        for model in scissors or ():
-            self._set(self.p_mesh, u_model=model, u_color=(.36, .38, .41), u_metal=1.)
-            self.v_blade.render(gl.TRIANGLES)
-            self._set(self.p_mesh, u_color=(.07, .07, .08), u_metal=.35)
-            self.v_ring.render(gl.TRIANGLES)
-        if step is None:
-            tint, dim = 0., 1.
-        else:
-            enter, leave = sc._ease(local / (sc.FOCUS * .7)), sc._ease((step.duration - local) / .9)
+        for vao, _, model, colour, metal, skin in meshes:
+            self._set(self.p_mesh, u_model=model, u_color=colour, u_metal=metal, u_skin=skin)
+            vao.render(gl.TRIANGLES)
+        tint, dim, zone_gain = 0., 1., 0.
+        if kind == "sections" and keep is None:
+            zone_gain = .8 * min(sc._ease((local - .3) / .8), sc._ease((sc.SECTIONS - .2 - local) / .8))
+        if step is not None:
+            enter, leave = sc._ease(local / 1.2), sc._ease((step.duration - local) / .9)
             flash = 0. if step.selected.mean() > .9 else 1.           # nothing to point out when the section is the whole head
-            tint = flash * min(enter, leave) * (.35 + .65 * (1 - sc._ease((local - sc.FOCUS) / .8)))
-            dim = 1. - .4 * min(enter, leave)
+            tint = flash * min(enter, leave) * (1 - sc._ease((local - sc.STEP_INTRO) / .8)) * .9
+            dim = 1. - .3 * flash * min(enter, leave)
         for program in (self.p_hair, self.p_tail):
-            self._set(program, u_mvp=mvp, u_base=HAIR_COLOR, u_tint=TINT_COLOR, u_tint_gain=float(tint), u_dim=float(dim))
+            self._set(program, u_mvp=mvp, u_base=HAIR_COLOR, u_tint=TINT_COLOR, u_tint_gain=float(tint), u_dim=float(dim),
+                      u_zone_gain=float(zone_gain))
+        ctx.line_width = float(np.clip(.24 / sc.camera(scene, t)[3], 1., 2.2))          # closer in, thicker strands
         self.v_hair.render(gl.LINES)
         if tails:
             self.v_tail.render(gl.LINES)
+        ctx.line_width = 1.
         if step is not None:
             ctx.enable(gl.BLEND)
             self.fbo.depth_mask = False
-            self._draw_guide(step, local, mvp)
+            self._guides(step, local, mvp)
             self.fbo.depth_mask = True
             ctx.disable(gl.BLEND)
+        if kind == "sections" and keep is None:
+            for z in scene.zones:
+                if z.mask.any():
+                    roots = scene.sample.roots[z.mask]
+                    where = self._project(roots.mean(0) + unit(roots.mean(0) - scene.head_center) * .06, mvp)
+                    if where:
+                        self.anchors.append(("zone", where, z.name, zone_gain))
 
         from PIL import Image
         full = Image.frombuffer("RGB", (self.size[0] * self.ss, self.size[1] * self.ss), self.fbo.read(components=3, alignment=1), "raw", "RGB", 0, -1)
