@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import {headMesh,hairSourceNotice} from './head-surface.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {ProcessPlayer} from './process-viewer.js';
 import {DIYWorkbench} from './diy-workbench.js';
@@ -88,7 +89,7 @@ function lockBrush(value){
 }
 function dispose(object) {object.traverse(node=>{node.geometry?.dispose();if(Array.isArray(node.material))node.material.forEach(x=>x.dispose());else node.material?.dispose();});object.removeFromParent();}
 function parseArrays(descriptor, buffer) {
-  const result={}, types={'<f4':Float32Array,'<u4':Uint32Array,'|i1':Int8Array};
+  const result={}, types={'<f4':Float32Array,'<u4':Uint32Array,'|i1':Int8Array,'|u1':Uint8Array};
   for(const [key,item] of Object.entries(descriptor.arrays)) {
     const Type=types[item.dtype],count=item.shape.reduce((a,b)=>a*b,1);
     if(!Type || !Number.isSafeInteger(count) || item.byte_length!==count*Type.BYTES_PER_ELEMENT || item.byte_offset%Type.BYTES_PER_ELEMENT || item.byte_offset<0 || item.byte_offset+item.byte_length>buffer.byteLength) throw new Error('预览二进制描述不合法：'+key);
@@ -174,7 +175,7 @@ function renderWorkflow(){
 function renderInspection(operationOverride){
   if(!sourceData||!draftSnapshot||sourceData.descriptor.asset_id!==draftSnapshot.plan.asset_id)return;
   const {selectedIndex}=draftSnapshot,operation=operationOverride||draftSnapshot.operation;
-  $('inspect-asset').textContent='原始头发 · '+({big_wavy1:'长卷发',short_curly1:'短卷发'}[sourceData.descriptor.asset_id]||sourceData.descriptor.asset_id);
+  $('inspect-asset').textContent='原始头发 · '+({big_wavy1:'长卷发',short_curly1:'短卷发'}[sourceData.descriptor.asset_id]||sourceData.descriptor.asset_id)+hairSourceNotice(sourceData.descriptor);
   const result=inspector.setOperation(operation,{showGuides:$('inspect-guides').checked,showSelection:$('inspect-highlight').checked,operations:[...draftSnapshot.plan.operations.slice(0,selectedIndex),operation]});
   $('inspect-title').textContent=`第 ${selectedIndex+1} 步 · ${OP_LABELS[operation.type]}`;
   $('inspect-selection-count').textContent=`选中 ${fmt(result.selected)} / ${fmt(result.total)} 根显示样本`;
@@ -252,8 +253,7 @@ function setupProcess(data,{autoplay=false,keepState=false}={}) {
 }
 function installBust(d,a) {
   for(const scene of scenes)for(const child of [...scene.children])if(child.userData.asset)dispose(child);
-  const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(a.bust_v,3));geometry.setIndex(new THREE.BufferAttribute(a.bust_f,1));geometry.computeVertexNormals();
-  for(const scene of scenes){const bust=new THREE.Mesh(geometry.clone(),new THREE.MeshStandardMaterial({color:0x738385,roughness:.84,metalness:.08,side:THREE.DoubleSide}));bust.userData.asset=true;scene.add(bust);}geometry.dispose();
+  for(const scene of scenes){const bust=headMesh(a);bust.userData.asset=true;scene.add(bust);}
   const box=new THREE.Box3().setFromArray(a[d.stages[0].current]);box.expandByPoint(new THREE.Vector3(0,0,0));target=box.getCenter(new THREE.Vector3());radius=box.getSize(new THREE.Vector3()).length()/2;
 }
 async function loadPreview(id,plan,{previewOnly=false}={}) {
@@ -261,7 +261,7 @@ async function loadPreview(id,plan,{previewOnly=false}={}) {
   const d=await json(base+'preview.json'),buffer=await(await request(base+'preview.bin')).arrayBuffer();if(generation!==loadGeneration)return;
   const a=parseArrays(d,buffer);loaded={id,descriptor:d,arrays:a,plan:clone(plan),preview:true,previewOnly};
   installBust(d,a);view('front');setStage(d.stages.length-1);setupProcess(loaded,{autoplay:true});
-  $('empty').hidden=true;$('process-waiting').hidden=true;$('loaded-asset').textContent='输入 · '+d.asset_id;
+  $('empty').hidden=true;$('process-waiting').hidden=true;$('loaded-asset').textContent='输入 · '+d.asset_id+hairSourceNotice(d);
   renderWorkflow();
   $('total').textContent=fmt(d.total_strands);$('cut-count').textContent=previewOnly?'—':'计算中';$('perm-count').textContent=previewOnly?'—':'计算中';
   $('dye-count').textContent=previewOnly?'—':'计算中';
@@ -284,7 +284,7 @@ async function loadResult(id,options={}) {
     installBust(d,a);if(!options.keepState)view('front');
     setStage(d.stages.length-1);setupProcess(loaded,options);$('empty').hidden=true;$('process-waiting').hidden=true;
     diy.setDisplayed(loaded);$('use-result-plan').disabled=busy;
-    $('loaded-asset').textContent='输入 · '+manifest.asset_id;
+    $('loaded-asset').textContent='输入 · '+manifest.asset_id+hairSourceNotice(d);
     $('sample-note').textContent=`固定同一批 ${fmt(d.displayed_strands)} 根预览 / 全量 ${fmt(d.total_strands)} 根计算`;
     $('total').textContent=fmt(manifest.total_strands);$('cut-count').textContent=fmt(manifest.changed_length_strands);
     $('perm-count').textContent=fmt(manifest.operations.filter(x=>x.type==='perm').reduce((s,x)=>s+x.changed_strands,0));

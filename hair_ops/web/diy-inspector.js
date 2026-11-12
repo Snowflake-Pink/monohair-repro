@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import {headMesh} from './head-surface.js';
 import {REGION_ORDER,selectedSamples,referencePlane,curveLengths,pointAtLength,zoneInterval,closestScreenSegment} from './diy-inspect.mjs';
 import {referenceColors,stageColors,pointColors} from './hair-color.mjs';
 
@@ -55,8 +56,7 @@ export class DIYInspector {
     const stage=descriptor.stages[0],points=arrays[stage.current],offsets=arrays[stage.offsets],indices=[];
     for(let i=0;i<offsets.length-1;i++)for(let j=offsets[i];j<offsets[i+1]-1;j++){indices.push(j,j+1);this.owner.push(i);}
     this.base=lines(points,indices,0xffffff,.8,pointColors(stageColors(stage,arrays,arrays.strand_ids.length),offsets));this.root.add(this.base);
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(arrays.bust_v,3));geometry.setIndex(new THREE.BufferAttribute(arrays.bust_f,1));geometry.computeVertexNormals();
-    this.bust=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color:0x738385,roughness:.84,side:THREE.DoubleSide}));this.root.add(this.bust);
+    this.bust=headMesh(arrays);this.root.add(this.bust);
     this.bounds=new THREE.Box3().setFromArray(points);this.center=this.bounds.getCenter(new THREE.Vector3());
   }
   setOperation(operation,{showGuides=true,showSelection=true,operations=[operation]}={}) {
