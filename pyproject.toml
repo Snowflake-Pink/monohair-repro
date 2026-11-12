@@ -17,7 +17,7 @@ preview = ["matplotlib>=3.6"]
 hair-ops = "hair_ops.cli:main"
 
 [tool.setuptools]
-packages = ["hair_ops"]
+packages = ["hair_ops", "hair_ops.planner", "hair_ops.agent"]
 include-package-data = false
 
 [tool.setuptools.package-data]
