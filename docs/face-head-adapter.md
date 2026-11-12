@@ -25,7 +25,7 @@ python -m hair_ops.import_head \
 python -m hair_ops serve --root /path/team_data --port 8771 --open
 ```
 
-网页资产列表会出现 `me_procedural_test`，编辑、过程动画和前后对比使用照片纹理。程序发丝会明确标注“程序短发验证，非本人头发重建”。`--root` 是数据根目录，不必是源码仓库；只包含本次资产时，不影响已有 big_wavy1 / short_curly1。
+网页资产列表会出现 `me_procedural_test`，首页、编辑、过程动画和前后对比使用照片纹理。程序发丝会明确标注“程序短发验证，非本人头发重建”。`--root` 是数据根目录，不必是源码仓库；只包含本次资产时，不影响已有 big_wavy1 / short_curly1。
 
 原资产不配置 `bust_texture_path` 时仍使用灰色头模。照片资产配置新增唯一可选路径 `bust_texture_path`，与现有路径一样按工作台 `--root` 解析；适配器自动写绝对路径。在另一台电脑上请重新运行导入命令，生成该电脑的路径。
 
