@@ -12,12 +12,13 @@ dependencies = ["numpy>=1.23.5", "scipy>=1.9", "jsonschema>=4.18"]
 [project.optional-dependencies]
 test = ["pytest>=7"]
 preview = ["matplotlib>=3.6"]
+film = ["moderngl>=5.8", "pillow>=9", "imageio-ffmpeg>=0.4"]
 
 [project.scripts]
 hair-ops = "hair_ops.cli:main"
 
 [tool.setuptools]
-packages = ["hair_ops", "hair_ops.planner", "hair_ops.agent"]
+packages = ["hair_ops", "hair_ops.planner", "hair_ops.agent", "hair_ops.film"]
 include-package-data = false
 
 [tool.setuptools.package-data]
