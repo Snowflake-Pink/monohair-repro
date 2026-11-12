@@ -1,0 +1,6 @@
+# Optional face/head fitting tools; core workbench dependencies stay unchanged.
+numpy>=1.23.5
+scipy>=1.9
+trimesh>=4
+rtree>=1
+Pillow>=10

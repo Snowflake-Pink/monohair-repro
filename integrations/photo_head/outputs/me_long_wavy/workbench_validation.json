@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "asset_id": "me_long_wavy_sample",
+  "total_strands": 145304,
+  "total_points": 10252980,
+  "full_asset_dye_operator_changed_strands": 145304,
+  "full_asset_cut_operator_changed_strands": 26811,
+  "perm_checked_strands": 64,
+  "perm_changed_strands": 64,
+  "roots_and_input_files_unchanged": true,
+  "head_geometry_identity_verified": true,
+  "photo_texture_identity_verified": true,
+  "execution": "complete-asset cut and dye, perm on 64 selected eligible strands in memory; no full physical/rod-state export",
+  "elapsed_seconds": 4.391204833984375
+}

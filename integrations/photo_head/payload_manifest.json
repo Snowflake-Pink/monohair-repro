@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0",
+  "assets": [
+    {
+      "path": "assets/team_hair/big_wavy1/bust_long_tsfm.obj",
+      "bytes": 3544040,
+      "sha256": "b0ba110df14ee2909134396d14f881f065a4b4fe38eb9e9d3e3a18f18e72f1b4"
+    },
+    {
+      "path": "assets/team_hair/big_wavy1/connected_strands.hair",
+      "bytes": 172747502,
+      "sha256": "8eb42eeaafaeb53a4c2e8448a1aa6eeb96b7582de6a5a79a769c5814666b1e23"
+    },
+    {
+      "path": "assets/team_hair/big_wavy1/scalp_tsfm.obj",
+      "bytes": 474466,
+      "sha256": "82ae2475b1f86412676b11e3a6079a32369b7962e25c73f45c4395933c63f355"
+    },
+    {
+      "path": "evidence/back.png",
+      "bytes": 59556,
+      "sha256": "6ccf2e70481586e727ed3c44a0e9dcf2fd3880846066956bf86539d8103885f2"
+    },
+    {
+      "path": "evidence/front.png",
+      "bytes": 61524,
+      "sha256": "ac84aa4fb4df9514c372f238be0b9b396ac4d2db5e65b9f600011960c8cc0983"
+    },
+    {
+      "path": "evidence/side.png",
+      "bytes": 55071,
+      "sha256": "60376d71d511bea3482f1595ef84aed0efdb10289656dc312bb85c5b268dd28f"
+    },
+    {
+      "path": "evidence/workbench_compare.png",
+      "bytes": 83097,
+      "sha256": "e6ca8e5fa58137fb4040bdc8d0a134f070bbdf24d8ef61e7cee2fdc07a442b3a"
+    },
+    {
+      "path": "outputs/me_anatomical_head/head.glb",
+      "bytes": 13809276,
+      "sha256": "145f78e2da966c8a0ca2cb59aca78266d81e0074a30a6d92b9614ba7269c0d12"
+    },
+    {
+      "path": "outputs/me_anatomical_head/head.mtl",
+      "bytes": 75,
+      "sha256": "6feddfbc4c081a567ad46a15cb31877abc59c905d7666c7fcc104d4cf60c5c89"
+    },
+    {
+      "path": "outputs/me_anatomical_head/head.obj",
+      "bytes": 5456955,
+      "sha256": "6a0da7d6eb82da9bbdbdfc1f50b7ce0b4000ab5561ec1ebc789000c72b00f540"
+    },
+    {
+      "path": "outputs/me_anatomical_head/head_texture.png",
+      "bytes": 12350246,
+      "sha256": "df4b0b5217acfd4a570d1fc3bbdf538171b425b837aee76ace27f462d2bb9aff"
+    },
+    {
+      "path": "outputs/me_anatomical_head/scalp.obj",
+      "bytes": 3014479,
+      "sha256": "433e0b39442564137cf135904ed5a22261cacd4012d1120648aca075901a6689"
+    },
+    {
+      "path": "outputs/me_anatomical_head/source_mapping.npz",
+      "bytes": 1215243,
+      "sha256": "9883e1bb9f38b72c6beb15a183379a4dac902d68fde551897b83cebea60d3da4"
+    },
+    {
+      "path": "outputs/me_long_wavy/long_wavy_fitted.hair",
+      "bytes": 123326376,
+      "sha256": "8478d935bf7ffe693624b79691259c910656f457af094541705bac34fd86ffdf"
+    },
+    {
+      "path": "outputs/me_long_wavy/registration.npz",
+      "bytes": 10401982,
+      "sha256": "2fe09e2436af105586cfd826b6c181d13db4fc9cddd4a830496331785d79b979"
+    }
+  ],
+  "total_bytes": 346599888
+}

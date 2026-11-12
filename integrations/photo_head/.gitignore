@@ -1,0 +1,24 @@
+__pycache__/
+/outputs/team_workbench/
+/outputs/me_long_wavy/dense_preview.*
+/outputs/me_long_wavy/viewer.html
+/outputs/me_long_wavy/head_texture.png
+/outputs/me_long_wavy/*.js
+/outputs/me_long_wavy/THREE-LICENSE.txt
+
+# Model payloads are restored from the versioned archive volumes.
+/assets/team_hair/big_wavy1/bust_long_tsfm.obj
+/assets/team_hair/big_wavy1/connected_strands.hair
+/assets/team_hair/big_wavy1/scalp_tsfm.obj
+/evidence/back.png
+/evidence/front.png
+/evidence/side.png
+/evidence/workbench_compare.png
+/outputs/me_anatomical_head/head.glb
+/outputs/me_anatomical_head/head.mtl
+/outputs/me_anatomical_head/head.obj
+/outputs/me_anatomical_head/head_texture.png
+/outputs/me_anatomical_head/scalp.obj
+/outputs/me_anatomical_head/source_mapping.npz
+/outputs/me_long_wavy/long_wavy_fitted.hair
+/outputs/me_long_wavy/registration.npz

@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "me_long_wavy_sample",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {
+      "id": "long_cut",
+      "type": "cut_length",
+      "length_mm": 320,
+      "min_keep_length_mm": 10
+    },
+    {
+      "id": "long_dye",
+      "type": "dye",
+      "color": "#593b30",
+      "strength": 0.55
+    }
+  ]
+}
