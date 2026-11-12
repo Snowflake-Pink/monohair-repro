@@ -91,7 +91,7 @@ class Backend:
         """Content fingerprints include the declaration and every geometry input."""
         config = io.read_json(asset_config)
         paths = [asset_config]
-        for key in ("hair_path", "bust_path", "scalp_path"):
+        for key in ("hair_path", "bust_path", "scalp_path", "bust_texture_path"):
             if key in config:
                 path = Path(config[key])
                 paths.append(path.resolve() if path.is_absolute() else (self.root / path).resolve())

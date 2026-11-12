@@ -52,6 +52,8 @@ def load_asset(config_path, root):
     inputs = {"asset_config": config_path, "hair": resolve(cfg["hair_path"]), "bust": resolve(cfg["bust_path"])}
     if cfg.get("scalp_path"):
         inputs["scalp"] = resolve(cfg["scalp_path"])
+    if cfg.get("bust_texture_path"):
+        inputs["bust_texture"] = resolve(cfg["bust_texture_path"])
     hashes = {key: io.digest(path) for key, path in inputs.items()}
     p, off = io.read_hair(inputs["hair"])
     if not len(p) or not np.any(np.diff(off) >= 2):
