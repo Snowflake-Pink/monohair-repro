@@ -128,6 +128,8 @@ class Scene:
     skipped: list
     title: str
     camera_keys: list           # (t, azimuth, elevation, target, radius), film time
+    bust_uv: np.ndarray | None = None       # (triangles, 3, 2) texture coordinates of a photo-textured head
+    bust_texture: str | None = None         # path of its atlas
 
     @property
     def step_start(self):
@@ -533,9 +535,15 @@ def build(state, plan, *, strands=None, seed=7, script=None):
     for key in keys:
         previous = _turn(previous, key[1])
         unwrapped.append((key[0], previous, key[2], np.asarray(key[3], float), float(key[4])))
+    uv, texture = None, None
+    if "bust_texture" in state.inputs:                   # a photographed head: keep its UVs and atlas for the renderer
+        from ..head_surface import triangle_uv
+        uv, texture = triangle_uv(state.inputs["bust"]["path"]), state.inputs["bust_texture"]["path"]
+        if uv.shape != (len(state.bust_f), 3, 2):
+            raise ValueError("bust UVs do not match its triangles")
     return Scene(sample, natural_curves(sample), steps, _zones(sample, script), np.asarray(state.bust_v, float), np.asarray(state.bust_f),
                  center, radius, scalp, head_center, head_radii, 0., state.config["asset_id"], state.count, skipped,
-                 script.get("title", "逐步剪发过程"), unwrapped)
+                 script.get("title", "逐步剪发过程"), unwrapped, uv, texture)
 
 
 def moment(scene, t):

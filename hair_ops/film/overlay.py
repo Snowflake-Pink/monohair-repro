@@ -45,14 +45,33 @@ def _has(font, char):
     return bytes(font.getmask(char)) != bytes(font.getmask("\U0010fffd")) or char.isspace()
 
 
+def _draws_chinese(path):
+    try:
+        return _has(ImageFont.truetype(str(path), 40), "剪")
+    except OSError:
+        return False
+
+
 def find_font(path=None):
-    """A font file with Chinese glyphs: the given one, $HAIR_FILM_FONT, a known family on disk, or what fontconfig offers."""
-    for candidate in (path, os.environ.get("HAIR_FILM_FONT"), _on_disk(FONT_FILES)):
+    """A font file with Chinese glyphs: the given one, $HAIR_FILM_FONT, a known family on disk, or what fontconfig offers.
+
+    Machines differ (a compute node may lack the fonts of the login node), so every candidate must draw Chinese.
+    """
+    for candidate in (path, os.environ.get("HAIR_FILM_FONT")):
         if candidate:
+            if not _draws_chinese(candidate):
+                raise RuntimeError(f"{candidate} has no Chinese glyphs")
             return str(candidate)
+    for folder in FONT_DIRS:
+        folder = Path(folder).expanduser()
+        if folder.is_dir():
+            for name in FONT_FILES:
+                for file in folder.rglob(name):
+                    if _draws_chinese(file):
+                        return str(file)
     if shutil.which("fc-match"):
         result = subprocess.run(["fc-match", "-f", "%{file}", ":lang=zh"], capture_output=True, text=True)
-        if result.returncode == 0 and result.stdout.strip():
+        if result.returncode == 0 and result.stdout.strip() and _draws_chinese(result.stdout.strip()):
             return result.stdout.strip()
     raise RuntimeError("no font with Chinese glyphs found; pass --font or set HAIR_FILM_FONT")
 

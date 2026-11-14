@@ -243,6 +243,13 @@ out vec3 v_pos; out vec3 v_normal;
 void main() { vec4 p = u_model * vec4(in_pos, 1.); v_pos = p.xyz; v_normal = mat3(u_model) * in_normal; gl_Position = u_mvp * p; }
 """
 
+PHOTO_VS = """#version 330
+uniform mat4 u_mvp;
+in vec3 in_pos; in vec3 in_normal; in vec2 in_uv;
+out vec3 v_pos; out vec3 v_normal; out vec2 v_uv;
+void main() { v_pos = in_pos; v_normal = in_normal; v_uv = in_uv; gl_Position = u_mvp * vec4(in_pos, 1.); }
+"""
+
 MESH_FS = "#version 330\n" + LIGHTING + """
 uniform vec3 u_color; uniform float u_metal, u_skin;
 in vec3 v_pos; in vec3 v_normal;
@@ -257,6 +264,21 @@ void main() {
     vec3 c = u_color * (mix(.30, .16, u_metal) * mix(.55, 1., sky) + mix(1.9, .9, u_metal) * shade * wrap + .30 * max(dot(N, u_fill), 0.))
            + shade * spec * mix(.05, .9, u_metal) + mix(.03, .30, u_metal) * fres * mix(.25, 1., sky) + u_metal * .22 * sky * u_color
            + u_skin * vec3(.10, .03, .02) * fres;
+    f_color = vec4(encode(c), 1.);
+}
+"""
+
+PHOTO_FS = "#version 330\n" + LIGHTING + """
+uniform sampler2D s_photo;
+in vec3 v_pos; in vec3 v_normal; in vec2 v_uv;
+out vec4 f_color;
+void main() {               // the photo already carries its own lighting: add only gentle shape and the hair's shadow
+    vec3 N = normalize(v_normal), V = normalize(u_eye - v_pos);
+    if (dot(N, V) < 0.) N = -N;
+    vec3 albedo = pow(texture(s_photo, v_uv).rgb, vec3(2.2));
+    float shade = hair_light(v_pos) * mesh_light(v_pos + N * .006);
+    float wrap = clamp((dot(N, u_key) + .4) / 1.4, 0., 1.);
+    vec3 c = albedo * (.42 + .5 * shade * wrap + .12 * max(dot(N, u_fill), 0.)) + vec3(.05, .02, .015) * pow(1. - max(dot(N, V), 0.), 3.) * shade;
     f_color = vec4(encode(c), 1.);
 }
 """
@@ -568,6 +590,16 @@ class Renderer:
             return [ctx.vertex_array(p, [(vbo, "3f 3f", "in_pos", "in_normal")], skip_errors=True) for p in programs]
         bust = np.hstack((scene.bust_v, _vertex_normals(scene.bust_v, scene.bust_f)))[scene.bust_f.reshape(-1)]
         self.v_bust, self.v_bust_depth = mesh_vao(bust, self.p_mesh, self.p_mesh_depth)
+        self.photo = None
+        if scene.bust_uv is not None:                       # a photographed head: draw it with its own texture
+            from PIL import Image
+            self.p_photo = program(PHOTO_VS, PHOTO_FS)
+            data = np.hstack((bust, scene.bust_uv.reshape(-1, 2))).astype("f4")
+            self.v_photo = ctx.vertex_array(self.p_photo, [(ctx.buffer(data.tobytes()), "3f 3f 2f", "in_pos", "in_normal", "in_uv")])
+            atlas = Image.open(scene.bust_texture).convert("RGB").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            self.photo = ctx.texture(atlas.size, 3, atlas.tobytes())
+            self.photo.build_mipmaps()
+            self.photo.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
         angles = np.linspace(0, 2 * np.pi, 65)
         rim = np.column_stack((scene.center[0] + 1.1 * np.cos(angles), scene.center[1] + 1.1 * np.sin(angles), np.full(65, scene.floor_z)))
         middle = np.array([scene.center[0], scene.center[1], scene.floor_z])
@@ -772,7 +804,7 @@ class Renderer:
         for unit_index, name in enumerate(("root", "a", "b", "c", "d", "e", "curve", "zone")):
             self.tex[name].use(unit_index)
         self.first.use(8); self.opacity.use(9); self.mesh_depth.use(10)
-        for program in (*self.strand_programs, self.p_mesh, self.p_floor):
+        for program in (*self.strand_programs, self.p_mesh, self.p_floor) + ((self.p_photo,) if self.photo else ()):
             self._set(program, **common)
         identity = np.eye(4)
 
@@ -820,7 +852,12 @@ class Renderer:
         self.v_floor.render(gl.TRIANGLES)
         ctx.disable(gl.BLEND)
         self._set(self.p_mesh, u_mvp=mvp, u_model=identity, u_color=(.27, .265, .26), u_metal=0., u_skin=0.)
-        self.v_bust.render(gl.TRIANGLES)
+        if self.photo:
+            self.photo.use(11)
+            self._set(self.p_photo, u_mvp=mvp, s_photo=11)
+            self.v_photo.render(gl.TRIANGLES)
+        else:
+            self.v_bust.render(gl.TRIANGLES)
         for vao, _, model, colour, metal, skin in meshes:
             self._set(self.p_mesh, u_model=model, u_color=colour, u_metal=metal, u_skin=skin)
             vao.render(gl.TRIANGLES)
