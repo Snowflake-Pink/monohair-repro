@@ -166,6 +166,9 @@ class Overlay:
         for label, body in step.technique:
             self.text(draw, (x, row + 4), label, 22, ACCENT, show * .9, spacing=2)
             row = self._paragraph(draw, x + 84, row, body, 27, 436, show * .9, leading=1.45) + 12
+        if step.kind == "perm":
+            self._perm_status(draw, step, local, x, row, show)
+            return
         current = step.current_pass(local)
         if current is not None and local >= sc.STEP_INTRO - .2:
             row += 14
@@ -188,6 +191,50 @@ class Overlay:
             width = self.measure(share, 56)
             self.text(draw, (x + width + 16, row + 16), "的发丝被剪短", 24, WHITE, done * .8)
             self.text(draw, (x + width + 16, row + 48), f"平均剪去 {step.mean_removed_mm:.0f} mm", 24, WHITE, done * .8)
+
+    def _perm_status(self, draw, step, local, x, row, show):
+        """What the perm is doing now: which rod goes in, the lotion's clock, the rinse, the rods coming out."""
+        perm = step.perm
+        row += 14
+        if local < perm["wound"]:
+            current = step.current_pass(local)
+            if current is None or local < sc.STEP_INTRO - .2:
+                return
+            rod = perm["rods"][current.index]
+            fade = show * sc._ease((local - sc.STEP_INTRO + .2) / .4)
+            colour = tuple(int(255 * c) for c in rod["colour"])
+            draw.rounded_rectangle([x * self.k, (row + 4) * self.k, (x + 26) * self.k, (row + 30) * self.k], radius=5 * self.k,
+                                   fill=(*colour, int(240 * fade)))
+            label = f"上卷杠 第 {current.index + 1} / {len(step.passes)} 根 · {rod['diameter_mm']:.0f} mm"
+            self.text(draw, (x + 40, row), label, 28, WHITE, fade)
+            if not current.detail:
+                width = 40 + self.measure(label, 28)
+                fast = f"×{1 / sc.FAST:.0f} 加速"
+                box = [(x + width + 18) * self.k, (row + 2) * self.k, (x + width + 30 + self.measure(fast, 20)) * self.k, (row + 34) * self.k]
+                draw.rounded_rectangle(box, radius=6 * self.k, outline=(*ACCENT, int(200 * fade)), width=max(1, int(2 * self.k)))
+                self.text(draw, (x + width + 24, row + 7), fast, 20, ACCENT, fade)
+            return
+        process, rinse = perm["process"], perm["rinse"]
+        if local < process[1]:
+            elapsed = sc._ease((local - process[0]) / (process[1] - process[0])) * perm["time_s"]
+            clock = f"{int(elapsed // 60):02d}:{int(elapsed % 60):02d}"
+            self.text(draw, (x, row), "药水作用中", 28, WHITE, show)
+            self.text(draw, (x, row + 44), clock, 56, ACCENT, show)
+            self.text(draw, (x + self.measure(clock, 56) + 16, row + 66), f"/ {perm['time_s'] / 60:.0f} 分钟（加速）", 24, WHITE, show * .7)
+            return
+        if local < rinse[1]:
+            self.text(draw, (x, row), "冲水 · 上中和剂 · 再冲水", 28, WHITE, show)
+            return
+        done = sc._ease((local - (step.duration - sc.SETTLE) + .2) / .6) * show
+        self.text(draw, (x, row), "拆卷杠：后上的先拆，每一片落成卷", 28, WHITE, show)
+        row += 48
+        if done > 0:
+            share = f"{step.share_cut:.0%}"
+            self.text(draw, (x, row + 8), share, 56, ACCENT, done)
+            width = self.measure(share, 56)
+            radii = [op["rod_diameter_mm"] for op in step.operation["operations"]]
+            self.text(draw, (x + width + 16, row + 16), "的发丝烫出了卷", 24, WHITE, done * .8)
+            self.text(draw, (x + width + 16, row + 48), f"卷杠 {min(radii):.0f}–{max(radii):.0f} mm", 24, WHITE, done * .8)
 
     def _intro_panel(self, draw, local):
         scene = self.scene
@@ -226,12 +273,15 @@ class Overlay:
     def _outro_panel(self, draw, local):
         scene = self.scene
         show = sc._ease(local / .6)
-        row = self._heading(draw, 112, 200, "完成", "剪前 / 剪后", show)
+        permed = getattr(scene, "permed", None) is not None
+        row = self._heading(draw, 112, 200, "完成", "剪烫前 / 剪烫后" if permed else "剪前 / 剪后", show)
         if scene.steps:
             shorter = scene.final_keep < scene.sample.length - 1e-6
             removed = (scene.sample.length - scene.final_keep)[shorter]
             self.text(draw, (112, row), f"共 {len(scene.steps)} 步 · {shorter.mean():.0%} 的发丝被剪短", 28, WHITE, show * .8)
             self.text(draw, (112, row + 44), f"这些发丝平均剪去 {removed.mean() * 1000:.0f} mm", 28, WHITE, show * .8)
+            if getattr(scene, "permed", None) is not None:
+                self.text(draw, (112, row + 88), f"{scene.permed.mean():.0%} 的发丝烫出了卷", 28, WHITE, show * .8)
 
     def _anchors(self, draw, anchors):
         placed = []
@@ -258,11 +308,18 @@ class Overlay:
         draw.rectangle([left * k, (y - 1) * k, at(min(t, total)) * k, (y + 3) * k], fill=(*ACCENT, 235))
         marks = [(0., "原始"), (sc.INTRO, "分区")] + [(self.edges[i], f"{i + 1:02d} {step.title}") for i, step in enumerate(scene.steps)]
         marks.append((self.edges[-1], "完成"))
-        for i, (start, label) in enumerate(marks):
-            end = marks[i + 1][0] if i + 1 < len(marks) else total
-            now = start <= t < end
+        current = max([i for i, (start, _) in enumerate(marks) if start <= t] or [0])
+        right_of = -1e9
+        for i, (start, label) in enumerate(marks):           # steps other than the current one show only their number when crowded
+            now = i == current
+            following = marks[i + 1][0] if i + 1 < len(marks) else total
+            room = at(following) - at(start) - 10
+            text = label if now or self.measure(label, 20) <= room else label.split(" ")[0]
+            if not now and at(start) < right_of:
+                text = ""
             draw.rectangle([at(start) * k - 1, (y - 6) * k, at(start) * k + 1, (y + 8) * k], fill=(255, 255, 255, 150 if now else 70))
-            self.text(draw, (at(start), y + 20), label, 20, WHITE, .95 if now else .42)
+            self.text(draw, (at(start), y + 20), text, 20, WHITE, .95 if now else .42)
+            right_of = at(start) + self.measure(text, 20) + 8 if text else right_of
         shown = f"画面显示 {scene.sample.count:,} 根"
         if scene.sample.count < scene.total_strands:
             shown += f"（全部 {scene.total_strands:,} 根）"
@@ -286,8 +343,9 @@ class Overlay:
             x, top, bottom = column, 150 * self.k, (1080 - 170) * self.k
             draw.rectangle([x - 1, top, x + 1, bottom], fill=(*ACCENT, 230))
             near = sc._ease((divider / SUBJECT_X - .55) / .45)
-            self.text(draw, (x / self.k - 20, 150), "剪前", 30, WHITE, near, anchor="ra")
-            self.text(draw, (x / self.k + 20, 150), "剪后", 30, ACCENT, near)
+            permed = getattr(scene, "permed", None) is not None
+            self.text(draw, (x / self.k - 20, 150), "之前" if permed else "剪前", 30, WHITE, near, anchor="ra")
+            self.text(draw, (x / self.k + 20, 150), "之后" if permed else "剪后", 30, ACCENT, near)
         frame *= self.vignette
         frame *= 1 - self.scrim
         if kind == "intro":

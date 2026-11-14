@@ -130,6 +130,8 @@ class Scene:
     camera_keys: list           # (t, azimuth, elevation, target, radius), film time
     bust_uv: np.ndarray | None = None       # (triangles, 3, 2) texture coordinates of a photo-textured head
     bust_texture: str | None = None         # path of its atlas
+    post_curves: np.ndarray | None = None   # (strands, CURVE, 3) settled curls after the perm, over the final keep length
+    permed: np.ndarray | None = None        # strands the perm curls
 
     @property
     def step_start(self):
@@ -500,22 +502,36 @@ def _step_camera(center, radius, step, start, head_center, previous):
 
 
 def build(state, plan, *, strands=None, seed=7, script=None):
-    """Scene for a plan's cuts and thinning; anything else (perm, dye) is listed in `skipped`."""
+    """Scene for a plan's cuts, thinning and perms (all perms after the cuts, shown as one step); dye is listed in
+    `skipped`."""
     script = script or {}
     sample = sampling.from_state(state, max_strands=strands, seed=seed)
     head_center, head_radii = _head_ellipsoid(sample)
     head = {"center": head_center, "radii": head_radii, "axis": sample.region_center}
     steps, skipped, keep = [], [], sample.length.copy()
     settings = script.get("steps", {})
+    perms = [op for op in plan["operations"] if op["type"] == "perm"]
+    if perms and any(op["type"] in CUT_TYPES for op in plan["operations"][plan["operations"].index(perms[0]):]):
+        raise ValueError("the film shows perms after all cuts; move the cuts before the first perm")
     for operation in plan["operations"]:
         if operation["type"] not in CUT_TYPES and operation["type"] != "thin":
-            skipped.append(operation["id"])
+            if operation["type"] != "perm":
+                skipped.append(operation["id"])
             continue
         step, keep = build_step(sample, len(steps), operation, keep, settings.get(operation["id"], {}), head)
         if step is None:
             skipped.append(operation["id"])
         else:
             steps.append(step)
+    post, permed_mask = None, None
+    if perms:
+        from . import perm as perm_film
+        from .. import perm_shape
+        from ..restyle import head_field, permed
+        post = permed(sample, keep, perms, perm_shape.clumps(state.roots), head_field(state))
+        step = perm_film.build_perm_step(sample, len(steps), perms, keep, post, settings.get("perm", {}), head)
+        steps.append(step)
+        permed_mask = step.selected
     low, high = sample.points.min(0), sample.points.max(0)
     center = np.array([sample.region_center[0], sample.region_center[1], (max(low[2], 0.) + high[2]) / 2])
     radius = float(max(np.linalg.norm(sample.points[:, :2] - center[:2], axis=1).max(), (high[2] - max(low[2], 0.)) / 2))
@@ -526,7 +542,11 @@ def build(state, plan, *, strands=None, seed=7, script=None):
             (INTRO + .4, 250., 12., center, radius), (INTRO + SECTIONS - .4, 550., 14., center, radius)]
     t, last = INTRO + SECTIONS, 550.
     for step in steps:
-        step_keys, last = _step_camera(center, radius, step, t, head_center, last)
+        if step.kind == "perm":
+            from . import perm as perm_film
+            step_keys, last = perm_film.camera_keys(step, t, center, radius, head_center, last)
+        else:
+            step_keys, last = _step_camera(center, radius, step, t, head_center, last)
         keys += step_keys
         t += step.duration
     keys += [(t + .8, last, 9., center, radius), (t + OUTRO, last + 280, 9., center, radius)]
@@ -543,7 +563,7 @@ def build(state, plan, *, strands=None, seed=7, script=None):
             raise ValueError("bust UVs do not match its triangles")
     return Scene(sample, natural_curves(sample), steps, _zones(sample, script), np.asarray(state.bust_v, float), np.asarray(state.bust_f),
                  center, radius, scalp, head_center, head_radii, 0., state.config["asset_id"], state.count, skipped,
-                 script.get("title", "逐步剪发过程"), unwrapped, uv, texture)
+                 script.get("title", "逐步剪发过程"), unwrapped, uv, texture, post, permed_mask)
 
 
 def moment(scene, t):

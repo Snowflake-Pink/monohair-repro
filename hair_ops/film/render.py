@@ -15,6 +15,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..geometry import unit
+from . import perm as perm_film
 from . import scene as sc
 
 TEX_W = 1024
@@ -24,10 +25,11 @@ TINT_COLOR = (.36, .165, .045)
 GUIDE_COLOR = (.42, .92, .80)
 SKIN = (.33, .25, .21)
 SCISSORS = 1.2                         # drawn a little larger than life so they read at film size
-MOVING, HELD, CLIPPED = 4, 8, 16       # strand flags (1: in the step's section, 2: cut in this step)
+MOVING, HELD, CLIPPED, PERM, PERMED = 4, 8, 16, 32, 64   # strand flags (1: in the step's section, 2: cut in this step)
+UNWIND = .7
 
 STRAND = """
-uniform sampler2D s_root, s_a, s_b, s_c, s_d, s_e, s_curve, s_zone;
+uniform sampler2D s_root, s_a, s_b, s_c, s_d, s_e, s_curve, s_zone, s_p, s_q, s_w, s_post;
 uniform float u_time;
 uniform vec2 u_clip;
 uniform vec3 u_head_c, u_head_r;
@@ -56,6 +58,12 @@ vec3 curve_at(int id, float s, float len) {           // the strand's natural sh
     int k = min(int(x), 62);
     ivec2 a = ivec2((id % 16) * 64 + k, id / 16);
     return mix(texelFetch(s_curve, a, 0).xyz, texelFetch(s_curve, a + ivec2(1, 0), 0).xyz, x - float(k));
+}
+vec3 post_at(int id, float s, float len) {            // the settled curl after the perm, over the kept length
+    float x = clamp(s / max(len, 1e-5), 0., 1.) * 63.;
+    int k = min(int(x), 62);
+    ivec2 a = ivec2((id % 16) * 64 + k, id / 16);
+    return mix(texelFetch(s_post, a, 0).xyz, texelFetch(s_post, a + ivec2(1, 0), 0).xyz, x - float(k));
 }
 float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
 float settle(float x) { x = clamp(x, 0., 1.); float y = x - 1.; return 1. + 2. * y * y * y + y * y; }   // overshoots a little
@@ -111,7 +119,27 @@ vec3 pose(Strand S, float s, vec3 nat, float u) {
     }
     return p;
 }
-""".replace("%(W)d", str(TEX_W))
+vec3 perm_pose(Strand S, float s, vec3 nat) {         // combed out, wound on its rod, then dropped into its curl
+    ivec2 uv = ivec2(S.id % %(W)d, S.id / %(W)d);
+    vec4 P = texelFetch(s_p, uv, 0), Q = texelFetch(s_q, uv, 0), W = texelFetch(s_w, uv, 0);
+    vec3 side = P.xyz, axis = Q.xyz;
+    float rho = max(P.w, 1e-3);
+    vec3 p = pose(S, s, nat, u_time);
+    float w = ease((u_time - Q.w) / max(W.z, 1e-3));
+    if (w > 0.) {
+        float d = mix(W.x, W.y, w);                   // the rod rolls from the ends down to the protected root length
+        if (s > d) {
+            float phi = (s - d) / rho;
+            float lay = 1. + .16 * floor(phi / 6.2832);  // later turns lie on the earlier ones
+            vec3 centre = S.root + S.dir * d + side * rho;
+            p = centre + rho * lay * (-side * cos(phi) + S.dir * sin(phi)) + axis * (S.seed - .5) * .004;
+        }
+    }
+    float k = (u_time - W.w - .25 * s / max(S.ka, .01)) / %(UNWIND)s;
+    if (k > 0.) p = mix(p, post_at(S.id, s, S.ka), settle(k));
+    return p;
+}
+""".replace("%(W)d", str(TEX_W)).replace("%(UNWIND)s", repr(UNWIND))
 
 HAIR_VS = "#version 330\n" + STRAND + """
 uniform mat4 u_mvp;
@@ -121,14 +149,16 @@ void main() {
     float s = in_sid.x;
     v_active = (S.flags & 4) != 0 ? smoothstep(S.t_lift - .45, S.t_lift, u_time) * (1. - smoothstep(S.t_rel + .2, S.t_rel + .8, u_time)) : 0.;
     bool cut = (S.flags & 2) != 0 && u_time >= S.t_cut;
+    bool permed = (S.flags & 64) != 0, perming = (S.flags & 32) != 0;
     float keep = cut ? S.ka : S.kb;
     float at = min(s, keep);
-    vec3 nat = s > keep ? curve_at(S.id, keep, S.len) : in_pos;
-    vec3 p = pose(S, at, nat, u_time);
+    vec3 nat = permed ? post_at(S.id, at, keep) : s > keep ? curve_at(S.id, keep, S.len) : in_pos;
+    vec3 p = perming ? perm_pose(S, at, nat) : pose(S, at, nat, u_time);
     vec3 T = in_tan;
-    if ((S.flags & 4) != 0) {
-        float before = max(at - .006, 0.);
-        vec3 d = p - pose(S, before, curve_at(S.id, before, S.len), u_time);
+    if ((S.flags & (4 | 64)) != 0) {
+        float before = max(at - .004, 0.);
+        vec3 nb = permed ? post_at(S.id, before, keep) : curve_at(S.id, before, S.len);
+        vec3 d = p - (perming ? perm_pose(S, before, nb) : pose(S, before, nb, u_time));
         if (dot(d, d) > 1e-12) T = normalize(d);
     }
     v_pos = p; v_tan = T;
@@ -200,7 +230,7 @@ vec3 encode(vec3 c) { return pow(c / (1. + .30 * c), vec3(1. / 2.2)); }
 """
 
 HAIR_FS = "#version 330\n" + LIGHTING + """
-uniform vec3 u_base, u_tint; uniform float u_tint_gain, u_dim, u_zone_gain;
+uniform vec3 u_base, u_tint; uniform float u_tint_gain, u_dim, u_zone_gain, u_wet;
 in vec3 v_pos; in vec3 v_tan; in vec4 v_info; in vec4 v_zone; in float v_active;
 out vec4 f_color;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -211,6 +241,7 @@ void main() {
     base = v_info.y > .5 ? mix(base, u_tint * (.6 + .5 * v_info.x), .8 * u_tint_gain) : base * u_dim;
     base = mix(base, v_zone.rgb * (.55 + .45 * v_info.x), u_zone_gain * v_zone.w);
     base *= 1. + .55 * v_active;                    // the subsection in hand reads a little lighter
+    base *= 1. - .42 * u_wet * v_info.y;            // lotion on: wet hair reads darker
     float shade = hair_light(v_pos) * mesh_light(v_pos);
     float tl = dot(T, u_key), tf = dot(T, u_fill), tr = dot(T, u_rim);
     float facing = clamp(dot(N, u_key) * .5 + .5, 0., 1.);
@@ -408,6 +439,12 @@ def _merge(parts):
     return np.vstack(vertices), np.vstack(faces)
 
 
+def rod_mesh():
+    """A perm rod along +X, unit length and unit radius: slightly waisted, with a rim at each end."""
+    profile = [(-.5, 0.), (-.5, 1.18), (-.47, 1.18), (-.45, 1.), (0., .9), (.45, 1.), (.47, 1.18), (.5, 1.18), (.5, 0.)]
+    return _smooth(*_lathe(profile, 18))
+
+
 def hand_mesh():
     """A relaxed hand holding a subsection between index and middle finger.
 
@@ -552,6 +589,7 @@ class Renderer:
         sample = scene.sample
         self.rows = -(-sample.count // TEX_W)
         self.anchors = []
+        self.camera = None                  # optional t -> (azimuth, elevation, target, framed radius), replacing the scene's
 
         # strands: position, (arc length, strand index), tangent
         owner = sample.strand_of_point()
@@ -609,6 +647,7 @@ class Renderer:
         self.v_ring, self.v_ring_depth = mesh_vao(ring, self.p_mesh, self.p_mesh_depth)
         self.v_hand, self.v_hand_depth = mesh_vao(hand_mesh(), self.p_mesh, self.p_mesh_depth)
         self.v_comb, self.v_comb_depth = mesh_vao(comb_mesh(), self.p_mesh, self.p_mesh_depth)
+        self.v_rod, self.v_rod_depth = mesh_vao(rod_mesh(), self.p_mesh, self.p_mesh_depth)
         self.flat_vbo = ctx.buffer(reserve=4096 * 12, dynamic=True)
         self.v_flat = ctx.vertex_array(self.p_flat, [(self.flat_vbo, "3f", "in_pos")])
         self.v_glow = ctx.vertex_array(self.p_glow, [(self.flat_vbo, "3f", "in_pos")])
@@ -619,11 +658,12 @@ class Renderer:
             t = ctx.texture(size, 4, dtype="f4")
             t.filter = (moderngl.NEAREST, moderngl.NEAREST)
             return t
-        self.tex = {name: texture((TEX_W, self.rows)) for name in ("root", "a", "b", "c", "d", "e", "zone")}
-        self.tex["curve"] = texture((16 * sc.CURVE, -(-sample.count // 16)))
-        curves = np.zeros((self.tex["curve"].height * 16, sc.CURVE, 4), "f4")
-        curves[:sample.count, :, :3] = scene.curves
-        self.tex["curve"].write(curves.tobytes())
+        self.tex = {name: texture((TEX_W, self.rows)) for name in ("root", "a", "b", "c", "d", "e", "zone", "p", "q", "w")}
+        for name, values in (("curve", scene.curves), ("post", getattr(scene, "post_curves", None))):
+            self.tex[name] = texture((16 * sc.CURVE, -(-sample.count // 16)))
+            curves = np.zeros((self.tex[name].height * 16, sc.CURVE, 4), "f4")
+            curves[:sample.count, :, :3] = scene.curves if values is None else values
+            self.tex[name].write(curves.tobytes())
         self._write("root", np.c_[sample.roots, np.random.default_rng(11).random(sample.count)])
         zone = np.zeros((sample.count, 4))
         for z in scene.zones:
@@ -654,14 +694,17 @@ class Renderer:
         data[:len(values), :values.shape[1]] = values
         self.tex[name].write(data.tobytes())
 
-    def load_static(self, keep, key):
-        """No step in progress: every strand simply ends at `keep`."""
+    def load_static(self, keep, key, permed=False):
+        """No step in progress: every strand simply ends at `keep`, in its settled curl if `permed`."""
         if self.loaded == key:
             return
         n = self.scene.sample.count
         never = np.full(n, sc.NEVER)
+        flags = np.zeros(n)
+        if permed and getattr(self.scene, "permed", None) is not None:
+            flags = self.scene.permed * float(PERMED)
         self._write("a", np.c_[np.zeros((n, 3)), never])
-        self._write("b", np.c_[keep, keep, np.zeros(n), self.scene.sample.length])
+        self._write("b", np.c_[keep, keep, flags, self.scene.sample.length])
         self._write("c", np.c_[never, never, np.ones(n), np.zeros(n)])
         self.v_tail = None
         self.loaded = key
@@ -670,7 +713,13 @@ class Renderer:
         if self.loaded == ("step", step.index):
             return
         st, sample = step.strand, self.scene.sample
-        flags = step.selected * 1. + step.changed * 2. + st["moving"] * MOVING + (st["moving"] & (step.kind == "held")) * HELD + st["clipped"] * CLIPPED
+        perm = step.kind == "perm"
+        flags = (step.selected * 1. + step.changed * 2. + st["moving"] * MOVING + (st["moving"] & (step.kind in ("held", "perm"))) * HELD
+                 + st["clipped"] * CLIPPED + st["moving"] * perm * PERM)
+        if perm:
+            self._write("p", st["rod"])
+            self._write("q", st["axis"])
+            self._write("w", st["wind"])
         self._write("a", np.c_[st["direction"], st["t_lift"]])
         self._write("b", np.c_[step.keep_before, step.keep_after, flags, sample.length])
         self._write("c", np.c_[st["t_cut"], st["t_release"], st["comb_time"], st["c_max"]])
@@ -747,7 +796,7 @@ class Renderer:
 
     def view(self, t):
         """Eye, view and projection matrices at time t."""
-        azimuth, elevation, target, framed = sc.camera(self.scene, t)
+        azimuth, elevation, target, framed = (self.camera or (lambda t: sc.camera(self.scene, t)))(t)
         a, e = np.radians(azimuth), np.radians(elevation)
         fov = 25.
         reach = framed / np.sin(np.radians(fov / 2)) * 1.2
@@ -756,26 +805,48 @@ class Renderer:
         view = look_at(eye, target)
         return eye, outward, view, perspective(fov, self.size[0] / self.size[1], reach * .08, reach * 4, shift_x=.17) @ view
 
-    def render(self, t, *, keep=None, key=None):
+    def render(self, t, *, keep=None, key=None, permed=False):
         """One frame as an (H, W, 3) uint8 image. `keep` forces a still state (used for the before/after wipe)."""
+        with self.ctx:                      # several renderers may share a process: draw in this one's context
+            return self._render(t, keep=keep, key=key, permed=permed)
+
+    def _render(self, t, *, keep=None, key=None, permed=False):
         gl, ctx, scene = self.gl, self.ctx, self.scene
         kind, step, local = sc.moment(scene, t)
         self.anchors = []
         if keep is not None:
             step, local = None, 0.
-            self.load_static(keep, key)
+            self.load_static(keep, key, permed)
         elif step is None:
             if kind in ("intro", "sections") or not scene.steps:
                 self.load_static(scene.sample.length, "original")
             else:
-                self.load_static(scene.final_keep, "final")
+                self.load_static(scene.final_keep, "final", permed=True)
         else:
             self.load_step(step)
         # camera and lights; the key light travels with the camera so every side of the head is lit the same way
         eye, outward, view, mvp = self.view(t)
         tails = step is not None and self.v_tail is not None
         meshes = []                                                  # (vao, depth vao, model, colour, metal, skin)
-        if step is not None:
+        if step is not None and step.kind == "perm":
+            for rod in step.perm["rods"]:
+                centre = perm_film.rod_position(rod, local)
+                if centre is None:
+                    continue
+                length = 2 * rod["half_width"] + .016
+                model = np.eye(4)
+                model[:3, 0], model[:3, 1], model[:3, 2] = rod["axis"] * length, rod["side"] * rod["radius"], unit(np.cross(rod["axis"], rod["side"])) * rod["radius"]
+                model[:3, 3] = centre
+                meshes.append((self.v_rod, self.v_rod_depth, model, rod["colour"], 0., 0.))
+            for p in step.passes:
+                if not (p.at(0) - .2 < local < p.at(perm_film.WIND[0]) + .3):
+                    continue
+                parts = props(p, local, "held", eye)
+                if parts["comb"] is not None:
+                    meshes.append((self.v_comb, self.v_comb_depth, parts["comb"], (.025, .025, .028), .15, 0.))
+                if parts["hand"] is not None and _nominal(p, local) < perm_film.WIND[0] + .1:
+                    meshes.append((self.v_hand, self.v_hand_depth, parts["hand"], SKIN, 0., 1.))
+        elif step is not None:
             for p in step.passes:
                 if not (p.at(0) - .2 < local < p.end):
                     continue
@@ -800,8 +871,11 @@ class Renderer:
                       u_floor=float(scene.floor_z), u_eye=eye, u_key=key_dir, u_fill=fill_dir, u_rim=rim_dir,
                       u_light=light, u_range=span, u_layers=LAYERS, u_density=1., u_texel=1. / self.shadow_size,
                       u_alpha=.05 * (self.shadow_size / 2048) * 173000 / max(scene.sample.count, 1),
-                      s_root=0, s_a=1, s_b=2, s_c=3, s_d=4, s_e=5, s_curve=6, s_zone=7, s_first=8, s_opacity=9, s_mesh=10)
+                      s_root=0, s_a=1, s_b=2, s_c=3, s_d=4, s_e=5, s_curve=6, s_zone=7, s_first=8, s_opacity=9, s_mesh=10,
+                      s_p=12, s_q=13, s_w=14, s_post=15)
         for unit_index, name in enumerate(("root", "a", "b", "c", "d", "e", "curve", "zone")):
+            self.tex[name].use(unit_index)
+        for unit_index, name in ((12, "p"), (13, "q"), (14, "w"), (15, "post")):
             self.tex[name].use(unit_index)
         self.first.use(8); self.opacity.use(9); self.mesh_depth.use(10)
         for program in (*self.strand_programs, self.p_mesh, self.p_floor) + ((self.p_photo,) if self.photo else ()):
@@ -861,7 +935,9 @@ class Renderer:
         for vao, _, model, colour, metal, skin in meshes:
             self._set(self.p_mesh, u_model=model, u_color=colour, u_metal=metal, u_skin=skin)
             vao.render(gl.TRIANGLES)
-        tint, dim, zone_gain = 0., 1., 0.
+        tint, dim, zone_gain, wet = 0., 1., 0., 0.
+        if step is not None and step.kind == "perm":
+            wet = sc._ease((local - step.perm["process"][0]) / .8) * (1 - sc._ease((local - step.perm["removal"] - 1.) / 1.5))
         if kind == "sections" and keep is None:
             zone_gain = .8 * min(sc._ease((local - .3) / .8), sc._ease((sc.SECTIONS - .2 - local) / .8))
         if step is not None:
@@ -871,13 +947,13 @@ class Renderer:
             dim = 1. - .3 * flash * min(enter, leave)
         for program in (self.p_hair, self.p_tail):
             self._set(program, u_mvp=mvp, u_base=HAIR_COLOR, u_tint=TINT_COLOR, u_tint_gain=float(tint), u_dim=float(dim),
-                      u_zone_gain=float(zone_gain))
-        ctx.line_width = float(np.clip(.24 / sc.camera(scene, t)[3], 1., 2.2))          # closer in, thicker strands
+                      u_zone_gain=float(zone_gain), u_wet=float(wet))
+        ctx.line_width = float(np.clip(.24 / (self.camera or (lambda t: sc.camera(scene, t)))(t)[3], 1., 2.2))   # closer in, thicker strands
         self.v_hair.render(gl.LINES)
         if tails:
             self.v_tail.render(gl.LINES)
         ctx.line_width = 1.
-        if step is not None:
+        if step is not None and step.kind != "perm":
             ctx.enable(gl.BLEND)
             self.fbo.depth_mask = False
             self._guides(step, local, mvp)
