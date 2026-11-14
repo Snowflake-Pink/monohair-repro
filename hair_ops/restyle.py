@@ -16,7 +16,7 @@ plan is found the way a stylist works backwards from a picture:
   cuts       the corrected length map is turned into a short sequence of salon cuts by hair_ops.planner.fit_plan
 
 Everything is predicted with the same models the film shows: the planner's forward model for the cuts and the
-settled-curl model for the perm. The report compares the prediction with the target from four sides.
+settled-curl model for the perm. The report compares the prediction with the target from three views (front, side, top).
 """
 from __future__ import annotations
 

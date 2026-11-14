@@ -154,7 +154,7 @@ def clip_frame(kind, index, fps, main, target, renderers, overlay, report, size)
         overlay.text(draw, (half[0] / overlay.k - 40, 130), "结果：剪 + 烫", 34, ACCENT, show, anchor="ra")
         overlay.text(draw, (half[0] / overlay.k + 40, 130), "目标", 34, WHITE, show)
         result, cut_only, before = report["result"], report["cut_only"], report["before"]
-        lines = [f"四视图轮廓重合度 IoU {result['iou_mean']:.2f}（原来 {before['iou_mean']:.2f}，只剪不烫 {cut_only['iou_mean']:.2f}）",
+        lines = [f"三视图轮廓重合度 IoU {result['iou_mean']:.2f}（原来 {before['iou_mean']:.2f}，只剪不烫 {cut_only['iou_mean']:.2f}）",
                  f"发尾高度平均差 {result['hemline_error_mm']:.0f} mm · 蓬松宽度平均差 {result['width_error_mm']:.0f} mm · "
                  f"卷曲率 {result['curl']['result']['curvature_p50']:.0f} / {result['curl']['target']['curvature_p50']:.0f} 每米",
                  "结果由规划器的剪发模型和烫后外观模型预测，不是物理仿真"]
