@@ -51,13 +51,18 @@ def _where(selection, crown_mm):
     return " · ".join(words) or "整头"
 
 
-def script_for(plan, state, report):
+def script_for(plan, state, report, styled=None):
     """Titles, phases and technique rows for every cut the planner found, and the perm zones as the film's sections."""
     crown = float(state.roots[:, 2].max()) * 1000
     steps = {}
     cut_records = {s["id"]: s for s in report["planning"]["cut_fit"]["steps"]}
     for op in plan["operations"]:
         if op["type"] == "perm":
+            continue
+        if op["type"] == "cut_length" and "length_map" in op:
+            steps[op["id"]] = {"title": "干剪修形", "phase": "修形",
+                               "purpose": "定型以后拿结果对照目标的三维轮廓：哪一卷伸出了目标的范围，就从那里剪掉。要剪掉的部分先用红色标出。",
+                               "technique": [("方法", "干剪，逐卷修剪"), ("依据", "超出目标头发体积的部分"), ("顺序", "从脸前开始绕头一周")]}
             continue
         family = family_of(op)
         name, how = step_text(op)
@@ -84,11 +89,15 @@ def script_for(plan, state, report):
         steps[op["id"]] = {"title": f"{title} · {where}", "phase": "去长度" if heavy else "修层次", "purpose": purpose, "technique": technique}
     zones = report["planning"]["zones"]
     perm_ops = [op for op in plan["operations"] if op["type"] == "perm"]
-    steps["perm"] = {"title": "烫发", "phase": "烫发",
-                     "purpose": "卷杠按目标发型各区的卷度选：卷越紧，卷杠越细。分区上杠，药水作用后冲水中和，拆杠出卷。烫后会回缩，所以前面的剪发已经留了长度。"}
+    steps["perm"] = {"title": "烫发 + 定型", "phase": "烫发",
+                     "purpose": "卷杠按目标各区的卷度选，并顺着目标的发流方向排。药水作用后冲水中和，拆杠后顺着目标发流吹干定型。"
+                                if styled else "卷杠按目标发型各区的卷度选：卷越紧，卷杠越细。分区上杠，药水作用后冲水中和，拆杠出卷。烫后会回缩，所以前面的剪发已经留了长度。"}
     zone_specs = [{"name": z["name"], "selection": op["selection"], "color": ZONE_COLOURS.get(op["id"][5:], (.8, .7, .5))}
                   for op, z in zip(perm_ops, [zones[op["id"][5:]] for op in perm_ops])]
-    return {"title": "剪 + 烫成短卷发", "zones": zone_specs, "steps": steps}
+    script = {"title": "剪 + 烫成短卷发", "zones": zone_specs, "steps": steps}
+    if styled:
+        script["styled"] = str(styled)
+    return script
 
 
 def target_asset(restyle, state, work):
@@ -128,7 +137,7 @@ def clip_frame(kind, index, fps, main, target, renderers, overlay, report, size)
         row = overlay._heading(draw, 112, 200, "目标发型", "短卷发", show)
         style = report["target_style"]
         lines = [f"另一份 MonoHair 重建（{style['target']}），对齐到这颗头上。",
-                 "接下来只用剪发和烫发，把现在的长卷发变成它。"]
+                 "接下来用剪发、烫发和吹风定型，把现在的长卷发变成它。"]
         for line in lines:
             row = overlay._paragraph(draw, 112, row, line, 28, 560, show * .85) + 10
         row += 20
@@ -151,13 +160,18 @@ def clip_frame(kind, index, fps, main, target, renderers, overlay, report, size)
         draw = ImageDraw.Draw(layer)
         show = sc._ease(t / .6)
         draw.rectangle([half[0] - 1, 120 * overlay.k, half[0] + 1, size[1] - 150 * overlay.k], fill=(*ACCENT, int(200 * show)))
-        overlay.text(draw, (half[0] / overlay.k - 40, 130), "结果：剪 + 烫", 34, ACCENT, show, anchor="ra")
+        overlay.text(draw, (half[0] / overlay.k - 40, 130), "结果：剪 + 烫 + 定型" if "without_styling" in report else "结果：剪 + 烫", 34, ACCENT, show, anchor="ra")
         overlay.text(draw, (half[0] / overlay.k + 40, 130), "目标", 34, WHITE, show)
         result, cut_only, before = report["result"], report["cut_only"], report["before"]
-        lines = [f"三视图轮廓重合度 IoU {result['iou_mean']:.2f}（原来 {before['iou_mean']:.2f}，只剪不烫 {cut_only['iou_mean']:.2f}）",
+        if "without_styling" in report:
+            first = (f"三视图轮廓重合度 IoU {result['iou_mean']:.2f}（原来 {before['iou_mean']:.2f}，剪 + 烫但不定型 "
+                     f"{report['without_styling']['iou_mean']:.2f}，上限约 {report['ceiling']['iou_mean']:.2f}）")
+        else:
+            first = f"三视图轮廓重合度 IoU {result['iou_mean']:.2f}（原来 {before['iou_mean']:.2f}，只剪不烫 {cut_only['iou_mean']:.2f}）"
+        lines = [first,
                  f"发尾高度平均差 {result['hemline_error_mm']:.0f} mm · 蓬松宽度平均差 {result['width_error_mm']:.0f} mm · "
                  f"卷曲率 {result['curl']['result']['curvature_p50']:.0f} / {result['curl']['target']['curvature_p50']:.0f} 每米",
-                 "结果由规划器的剪发模型和烫后外观模型预测，不是物理仿真"]
+                 "结果由规划器的剪发模型、定型发流和烫后外观模型预测，不是物理仿真"]
         for i, line in enumerate(lines):                     # centred under the two pictures
             width = overlay.measure(line, 24 if i < 2 else 20)
             overlay.text(draw, (size[0] / overlay.k / 2 - width / 2, 1080 - 156 + 40 * i), line, 24 if i < 2 else 20, WHITE,
@@ -222,8 +236,11 @@ def main(argv=None):
     report = io.read_json(restyle / "report.json")
     state = load_asset(report["source"], ".")
     plan = io.read_json(restyle / "plan.json")
+    from ..planner.forward import use_length_maps
+    use_length_maps(plan, restyle)
     work.mkdir(parents=True, exist_ok=True)
-    script = script_for(plan, state, report)
+    styled = restyle / "styled_paths.npz"
+    script = script_for(plan, state, report, styled if styled.is_file() else None)
     io.save_json(work / "script.json", script)
     io.save_json(work / "restyle_report.json", report)
     scene = sc.build(state, plan, strands=args.strands or None, script=script)

@@ -70,12 +70,14 @@ def clumps(roots, spacing_m=.009, seed=0):
 
 
 def settle(curves, lengths, normals, *, radius, pitch, start_m, lift_deg, transition_m=.012, lift_m=.045,
-           smooth_m=.008, handedness=None, phase=None, active=None, clump=None, gather=.85, spread=.25):
+           smooth_m=.008, handedness=None, phase=None, active=None, clump=None, gather=.85, spread=.25, centred=False):
     """Settled shapes of permed strands.
 
     curves   (n, M, 3) every strand resampled at M evenly spaced arc lengths from root to tip (working frame, metres)
     lengths  (n,) arc lengths; normals (n, 3) scalp normals at the roots
     radius, pitch, start_m, lift_deg: per strand (or scalars); `active` False leaves a strand as it was
+    centred  the curl winds round the path itself (a path already styled to where the hair should be) instead of
+             hanging off the outer side of the strand's former path
     """
     n, m, _ = curves.shape
     per = lambda value: np.broadcast_to(np.asarray(value, float), (n,)).copy()
@@ -148,8 +150,9 @@ def settle(curves, lengths, normals, *, radius, pitch, start_m, lift_deg, transi
     grow = grow * grow * (3 - 2 * grow)
     phi = phase[:, None] + handedness[:, None] * inside / np.maximum(turn, 1e-9)[:, None]
     # start the circle at the axis: offset by -r along the starting direction, so the curl grows out of the path
-    offset = radius[:, None, None] * grow[..., None] * ((np.cos(phi)[..., None] - np.cos(phase)[:, None, None]) * frame_n
-                                                        + (np.sin(phi)[..., None] - np.sin(phase)[:, None, None]) * frame_b)
+    anchor = 0. if centred else 1.
+    offset = radius[:, None, None] * grow[..., None] * ((np.cos(phi)[..., None] - anchor * np.cos(phase)[:, None, None]) * frame_n
+                                                        + (np.sin(phi)[..., None] - anchor * np.sin(phase)[:, None, None]) * frame_b)
     out = centre + offset
     out[~active] = curves[~active]
     return out

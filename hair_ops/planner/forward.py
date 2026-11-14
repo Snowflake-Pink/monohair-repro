@@ -17,6 +17,19 @@ from .sample import dot3
 
 CUT_TYPES = ("cut_plane", "cut_lifted", "cut_length", "thin")
 UNTOUCHED = np.inf
+LENGTH_MAPS = {}                    # length_map name -> (sorted strand IDs, keep lengths), see use_length_maps
+
+
+def use_length_maps(plan, plan_dir):
+    """Read the length maps a plan's `cut_length` operations name (relative to the plan's directory), so that the
+    forward model can evaluate them like the operators do."""
+    from pathlib import Path
+    for operation in plan["operations"]:
+        if operation.get("type") == "cut_length" and "length_map" in operation:
+            with np.load((Path(plan_dir) / operation["length_map"]).resolve(), allow_pickle=False) as data:
+                ids, lengths = np.asarray(data["strand_ids"], np.int64), np.asarray(data["keep_length_m"], float)
+            order = np.argsort(ids)
+            LENGTH_MAPS[operation["length_map"]] = (ids[order], lengths[order])
 
 
 class _View:
@@ -72,8 +85,14 @@ def wanted_lengths(sample, operation, before, mask):
     wanted = np.full(sample.count, UNTOUCHED)
     if kind == "cut_length":
         if "length_map" in operation:
-            raise ValueError("length_map operations are not evaluated at planning time")
-        wanted[mask] = operation["length_mm"] / 1000 + jitter[mask]
+            if operation["length_map"] not in LENGTH_MAPS:
+                raise ValueError("length_map operations need forward.use_length_maps(plan, plan_dir) first")
+            ids, lengths = LENGTH_MAPS[operation["length_map"]]
+            at = np.minimum(np.searchsorted(ids, sample.ids), len(ids) - 1)
+            covered = ids[at] == sample.ids
+            wanted[mask & covered] = lengths[at][mask & covered] + jitter[mask & covered]
+        else:
+            wanted[mask] = operation["length_mm"] / 1000 + jitter[mask]
     elif kind == "thin":
         chosen = mask & (stable_random(sample.ids, seed) < operation["probability"])
         lo, hi = operation["keep_fraction_range"]

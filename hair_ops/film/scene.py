@@ -132,6 +132,7 @@ class Scene:
     bust_texture: str | None = None         # path of its atlas
     post_curves: np.ndarray | None = None   # (strands, CURVE, 3) settled curls after the perm, over the final keep length
     permed: np.ndarray | None = None        # strands the perm curls
+    post_length: np.ndarray | None = None   # the length each settled curl is sampled over (the length at perm time)
 
     @property
     def step_start(self):
@@ -511,9 +512,11 @@ def build(state, plan, *, strands=None, seed=7, script=None):
     steps, skipped, keep = [], [], sample.length.copy()
     settings = script.get("steps", {})
     perms = [op for op in plan["operations"] if op["type"] == "perm"]
-    if perms and any(op["type"] in CUT_TYPES for op in plan["operations"][plan["operations"].index(perms[0]):]):
-        raise ValueError("the film shows perms after all cuts; move the cuts before the first perm")
-    for operation in plan["operations"]:
+    later = plan["operations"][plan["operations"].index(perms[0]):] if perms else []
+    trims = [op for op in later if op["type"] != "perm"]
+    if any(op["type"] != "cut_length" or "length_map" not in op for op in trims):
+        raise ValueError("after a perm the film shows only dry trims (cut_length with a length map); move other cuts before it")
+    for operation in plan["operations"][:len(plan["operations"]) - len(later)]:
         if operation["type"] not in CUT_TYPES and operation["type"] != "thin":
             if operation["type"] != "perm":
                 skipped.append(operation["id"])
@@ -523,15 +526,27 @@ def build(state, plan, *, strands=None, seed=7, script=None):
             skipped.append(operation["id"])
         else:
             steps.append(step)
-    post, permed_mask = None, None
+    post, permed_mask, post_length = None, None, None
     if perms:
         from . import perm as perm_film
         from .. import perm_shape
         from ..restyle import head_field, permed
-        post = permed(sample, keep, perms, perm_shape.clumps(state.roots), head_field(state))
-        step = perm_film.build_perm_step(sample, len(steps), perms, keep, post, settings.get("perm", {}), head)
+        paths = None
+        if script.get("styled"):                         # styled paths from hair_ops.restyle, over the planned keep lengths
+            with np.load(script["styled"]) as styled:
+                rows = np.searchsorted(styled["strand_ids"], sample.ids)
+                if not np.array_equal(styled["strand_ids"][rows], sample.ids) or not np.allclose(styled["keep_length_m"][rows], keep, atol=1e-6):
+                    raise ValueError("styled paths do not belong to this plan's cut lengths")
+                paths = styled["paths"][rows].astype(float)
+        post = permed(sample, keep, perms, perm_shape.clumps(state.roots), head_field(state), paths=paths)
+        step = perm_film.build_perm_step(sample, len(steps), perms, keep, post, settings.get("perm", {}), head,
+                                         wind_towards=None if paths is None else paths[:, min(6, paths.shape[1] - 1)] - paths[:, 0])
         steps.append(step)
-        permed_mask = step.selected
+        permed_mask, post_length = step.selected, keep.copy()
+        for operation in trims:                          # curls trimmed dry, where they leave the target's shape
+            trim, keep = perm_film.build_trim_step(sample, len(steps), operation, keep, post, settings.get(operation["id"], {}), head)
+            if trim is not None:
+                steps.append(trim)
     low, high = sample.points.min(0), sample.points.max(0)
     center = np.array([sample.region_center[0], sample.region_center[1], (max(low[2], 0.) + high[2]) / 2])
     radius = float(max(np.linalg.norm(sample.points[:, :2] - center[:2], axis=1).max(), (high[2] - max(low[2], 0.)) / 2))
@@ -563,7 +578,7 @@ def build(state, plan, *, strands=None, seed=7, script=None):
             raise ValueError("bust UVs do not match its triangles")
     return Scene(sample, natural_curves(sample), steps, _zones(sample, script), np.asarray(state.bust_v, float), np.asarray(state.bust_f),
                  center, radius, scalp, head_center, head_radii, 0., state.config["asset_id"], state.count, skipped,
-                 script.get("title", "逐步剪发过程"), unwrapped, uv, texture, post, permed_mask)
+                 script.get("title", "逐步剪发过程"), unwrapped, uv, texture, post, permed_mask, post_length)
 
 
 def moment(scene, t):

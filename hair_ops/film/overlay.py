@@ -226,7 +226,7 @@ class Overlay:
             self.text(draw, (x, row), "冲水 · 上中和剂 · 再冲水", 28, WHITE, show)
             return
         done = sc._ease((local - (step.duration - sc.SETTLE) + .2) / .6) * show
-        self.text(draw, (x, row), "拆卷杠：后上的先拆，每一片落成卷", 28, WHITE, show)
+        self.text(draw, (x, row), "拆卷杠，顺着目标发流吹干定型" if perm.get("styled") else "拆卷杠：后上的先拆，每一片落成卷", 28, WHITE, show)
         row += 48
         if done > 0:
             share = f"{step.share_cut:.0%}"

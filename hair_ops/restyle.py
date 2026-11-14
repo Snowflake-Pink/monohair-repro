@@ -1,22 +1,25 @@
-"""Plan a cut and a perm that turn one reconstructed hairstyle into another.
+"""Plan a cut, a perm and a styling that turn one reconstructed hairstyle into another.
 
     python -m hair_ops.restyle --asset-config assets/me_big_wavy1/asset.json \\
         --target assets/short_curly1/asset.json --out runs/restyle/me_to_short_curly1
 
-The target is another reconstruction on another head (hair_ops.target_style re-expresses it on this asset). The
-plan is found the way a stylist works backwards from a picture:
+The target is another reconstruction on another head (hair_ops.target_style re-expresses it on this asset). The plan
+is worked out backwards from the target, the way a stylist works from a picture:
 
-  rods       each perm zone takes the rod whose settled curl (hair_ops.perm_shape) matches the target's curl there,
-             rounded to a stock rod size, with a 20-minute process
-  lengths    every strand starts at the target's arc length; the cut + perm result is predicted and, sector by sector
-             round the head, lengths are corrected until the hemline sits where the target's does (curls shrink, so
-             permed hair is cut longer)
-  placement  rods sit on base, half off base or off base, whichever puts the hair as far out from the head as the
-             target's, zone by zone
-  cuts       the corrected length map is turned into a short sequence of salon cuts by hair_ops.planner.fit_plan
+  rods       each perm zone takes the rod whose settled curl (hair_ops.perm_shape) has the target's curvature there,
+             rounded to a stock size, with a 20-minute process
+  direction  cutting and perming cannot move hair; the rods are wound, and the hair dried, along the target's flow
+             (hair_ops.styling): every strand follows the target's direction field from its root
+  lengths    the space the target's hair fills is the line to cut to: a strand ends where its styled path leaves that
+             volume, lengthened by what its curl takes up (curls shrink). Hair beyond it is hair the target lacks.
+  placement  on base, half off base or off base, from how steeply the styled hair leaves the scalp in each zone
+  cuts       the length map, plus a margin, is turned into a short sequence of salon cuts by hair_ops.planner.fit_plan
+  dry trim   after the perm and the styling, every curl is trimmed where it leaves the target's volume (a cut_length
+             operation with the length map): the mismatch with the target decides the last cut
 
-Everything is predicted with the same models the film shows: the planner's forward model for the cuts and the
-settled-curl model for the perm. The report compares the prediction with the target from three views (front, side, top).
+The result is predicted with the planner's forward model for the cuts and the settled-curl model round the styled
+paths. The report compares it with the target from three views (front, side, top), next to the same cuts and perm
+without the styling, and to a ceiling: the nearest target strand copied onto every root.
 """
 from __future__ import annotations
 
@@ -31,16 +34,22 @@ from scipy.ndimage import binary_closing, binary_dilation
 
 from . import io
 from . import perm_shape as ps
+from . import styling
 from .compose import Surface, signed_distance_grid
+from .geometry import unit
 from .model import load_asset
 from .planner.fit import Options, fit_plan
-from .planner.forward import keep_lengths, selection_mask
+from .plan import validate_plan
+from .planner.forward import keep_lengths, selection_mask, use_length_maps
 from .planner.sample import from_state, valid_ids
 from .target_style import build as build_target, curl_of, helix, target_strands
 
 ROD_SIZES_MM = (8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 32)
 TIME_S = 1200.
 ROOT_PROTECT_MM = 18.
+REACH_M = .36                       # styled paths are traced this far at most
+TRIM_MARGIN_MM = 30.                # the salon cuts leave this much for the dry trim
+LENGTH_MAP = "length_goal.npz"
 SECTORS = ("左", "左后", "后", "右后", "右", "右前", "前", "左前")        # every 45 deg from +x (the subject's left)
 ZONES = (("fringe", "刘海区"), ("top", "顶区"), ("left", "左侧区"), ("right", "右侧区"), ("back", "后区"))
 VIEWS = {"正面": (0, 2), "侧面": (1, 2), "顶面": (0, 1)}
@@ -75,9 +84,14 @@ def stable_unit(values, seed):
     return (x % np.uint64(1 << 24)).astype(float) / (1 << 24)
 
 
-def permed(sample, keep, perm_ops, clump_of, field=None):
-    """Settled shapes (n, SAMPLES, 3) of a sample cut to `keep` and permed by `perm_ops` (working frame)."""
-    curves = ps.resample(sample, keep)
+def permed(sample, keep, perm_ops, clump_of, field=None, paths=None):
+    """Settled shapes (n, SAMPLES, 3) of a sample cut to `keep` and permed by `perm_ops` (working frame).
+
+    `paths` (n, SAMPLES, 3), when given, are the styled paths over [0, keep]: the curl winds round them, centred, with
+    no further root lift (the path already leaves the scalp the styled way). Otherwise the curl hangs off each strand's
+    own path, lifted by the rod placement.
+    """
+    curves = ps.resample(sample, keep) if paths is None else np.asarray(paths, float)
     n = sample.count
     radius, pitch, lift, start, hand = np.zeros(n), np.ones(n), np.zeros(n), np.zeros(n), np.ones(n)
     active = np.zeros(n, bool)
@@ -89,8 +103,8 @@ def permed(sample, keep, perm_ops, clump_of, field=None):
     clump = clump_of[sample.ids]
     radius *= 1 + .16 * (stable_unit(clump, 5) - .5)
     phase = np.pi + 1.4 * (stable_unit(clump, 11) - .5) + .5 * (stable_unit(sample.ids, 13) - .5)
-    out = ps.settle(curves, keep, sample.normals, radius=radius, pitch=pitch, start_m=start, lift_deg=lift,
-                    handedness=hand, phase=phase, active=active, clump=clump)
+    out = ps.settle(curves, keep, sample.normals, radius=radius, pitch=pitch, start_m=start, lift_deg=lift if paths is None else 0.,
+                    handedness=hand, phase=phase, active=active, clump=clump, centred=paths is not None)
     return ps.push_out(out, field) if field is not None else out
 
 
@@ -156,105 +170,81 @@ def head_field(state):
     return signed_distance_grid(Surface(v[used], inverse.reshape(-1, 3)), margin=.02, step=.003)
 
 
-def sector_weights(sample):
-    """Each strand's weight in the 8 sectors (linear between neighbouring sector centres)."""
-    x = sample.azimuth_deg / 45
-    k0 = np.floor(x).astype(int) % 8
-    f = x - np.floor(x)
-    w = np.zeros((sample.count, 8))
-    w[np.arange(sample.count), k0] = 1 - f
-    w[np.arange(sample.count), (k0 + 1) % 8] += f
-    return w
-
-
-def plan(state, style, target, *, clump_of, field, fit_strands=12000, cut_strands=4000, max_cuts=8, rounds=4, log=print):
+def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8, trim_margin_mm=TRIM_MARGIN_MM, over_weight=25.,
+         log=print):
     zones = zone_selections(state)
-    sample = from_state(state, max_strands=fit_strands, seed=3)
-    base_length = np.minimum(sample.length, style.length_m[sample.ids])
-    weights = sector_weights(sample)
-    radius_t, pitch_t = helix(style.curvature[sample.ids], style.torsion[sample.ids])
+    full = from_state(state, ids=valid_ids(state))
+    masks = {zone: selection_mask(full, zones[zone]) for zone, _ in ZONES}
 
-    # per zone: the target's curl, read as a helix, gives the rod (rounded to stock sizes); a zone with few long target
-    # strands reads unreliably, so its curvature is kept within a factor of the head's
-    masks = {zone: selection_mask(sample, zones[zone]) for zone, _ in ZONES}
-    head_kappa = float(np.median(style.curvature[sample.ids]))
-    record, rods = {"zones": {}}, {}
+    # rods: each zone's target curvature (kept within a factor of the head's: zones with few long target strands read
+    # unreliably) and the head's helix steepness (reconstructed torsion is too noisy to read per zone)
+    curvature, torsion = style.curvature[full.ids], style.torsion[full.ids]
+    head_kappa = float(np.median(curvature))
+    steep = float(np.median(torsion / np.maximum(curvature, 1e-6)))
+    record, rods = {"zones": {}, "helix_steepness": steep}, {}
     for zone, label in ZONES:
-        mask = masks[zone]
-        kappa = float(np.clip(np.median(style.curvature[sample.ids][mask]), .7 * head_kappa, 1.4 * head_kappa))
-        tau = float(np.median(style.torsion[sample.ids][mask]))
-        r, p = helix(kappa, tau)
+        kappa = float(np.clip(np.median(curvature[masks[zone]]), .7 * head_kappa, 1.4 * head_kappa))
+        r, p = helix(kappa, kappa * steep)
         rod, rod_pitch = ps.rod_for(r, p, TIME_S)
         stock = min(ROD_SIZES_MM, key=lambda d: abs(d - rod))
-        rods[zone] = (stock, float(np.clip(5 * round(rod_pitch / 5), 10, 100)), rod)
-        record["zones"][zone] = {"name": label, "strands_in_fit_sample": int(mask.sum()), "target_curvature": kappa, "target_torsion": tau,
-                                 "target_curl_radius_mm": r * 1000, "target_curl_pitch_mm": p * 1000}
+        rods[zone] = (stock, float(np.clip(5 * round(rod_pitch * stock / max(rod, 1e-6) / 5), 10, 100)), rod)
+        settled_r, settled_p, amount = ps.settled_helix(*rods[zone][:2], TIME_S)
+        record["zones"][zone] = {"name": label, "strands": int(masks[zone].sum()), "target_curvature": kappa,
+                                 "target_curl_radius_mm": r * 1000, "target_curl_pitch_mm": p * 1000, "rod_mm": stock, "rod_exact_mm": rod,
+                                 "rod_pitch_mm": rods[zone][1], "setting": amount, "settled_radius_mm": settled_r * 1000,
+                                 "settled_pitch_mm": settled_p * 1000}
         log(f"  {label}: target curl r {r * 1000:.1f} mm, pitch {p * 1000:.0f} mm -> rod {stock} mm (exact {rod:.1f}), spiral pitch {rods[zone][1]:.0f} mm")
 
-    def rod_of(zone):
-        return rods[zone]
+    # direction: every strand's path along the target's flow, and where that path leaves the target's hair
+    began = time.time()
+    flow, volume = styling.FlowField(target.points, target.offsets), styling.Volume(target.points)
+    reach = np.minimum(full.length, REACH_M)
+    paths, exit_at = styling.trace(full.roots, full.normals, reach, flow, head=field, volume=volume)
+    log(f"  styled paths for {full.count:,} strands in {time.time() - began:.0f}s; they leave the target's volume after "
+        f"{np.median(exit_at) * 1000:.0f} mm (median)")
 
-    def operations(placement):
-        return [perm_operation(z, zones[z], *rods[z][:2], placement[z], -1 if z == "left" else 1) for z, _ in ZONES]
+    # lengths: to the volume's edge, plus what the curl takes up
+    start = ROOT_PROTECT_MM / 1000
+    shrink = np.ones(full.count)
+    for zone, _ in ZONES:
+        r, p, _ = ps.settled_helix(*rods[zone][:2], TIME_S)
+        shrink[masks[zone]] = (p / (2 * np.pi)) / np.hypot(r, p / (2 * np.pi))
+    want = np.where(exit_at > start, start + (exit_at - start) / shrink, exit_at)
+    short = (exit_at >= reach - 1e-6) & (reach < REACH_M) | (full.length < want - .002)   # the strand ran out before the volume did
+    want = np.minimum(want, reach)
+    goal = np.minimum(full.length, np.maximum(want, .002))         # where the target has no hair: trimmed to a stubble
+    record["lengths"] = {"exit_mm": dict(zip(("p10", "p50", "p90"), np.percentile(exit_at, [10, 50, 90]) * 1000)),
+                         "wanted_mm": dict(zip(("p10", "p50", "p90"), np.percentile(want, [10, 50, 90]) * 1000)),
+                         "too_short_fraction": float(np.mean(short)),
+                         "rule": "cut where the styled path leaves the target's hair volume, plus the length the curl takes up"}
 
-    placement = {zone: "half_off_base" for zone, _ in ZONES}
-    correction = np.zeros(8)                                    # mm added to the cut length, per sector
-    history = []
-    zone_sector = {zone: weights[masks[zone]].sum(0) / max(masks[zone].sum(), 1) for zone, _ in ZONES}
-    for round_index in range(rounds):
-        keep = np.minimum(sample.length, np.maximum(base_length + weights @ correction / 1000, .02))
-        trials = {}
-        for choice in ("off_base", "half_off_base", "on_base"):
-            out = permed(sample, keep, operations({z: choice for z, _ in ZONES}), clump_of, field)
-            trials[choice] = (*sector_profile(out.reshape(-1, 3), target.center), float(np.percentile(out[..., 2], 99.5) * 1000))
-        for zone, _ in ZONES:                                   # placement: match how far out the zone's hair stands
-            w = zone_sector[zone]
-            if zone == "top":                                   # the top: how high the hair stands over the crown
-                error = {c: abs(trials[c][2] - target.top) for c in trials}
-            else:
-                error = {c: float(np.nansum(w * np.abs(trials[c][1] - target.wide))) for c in trials}
-            placement[zone] = min(error, key=error.get)
-        out = permed(sample, keep, operations(placement), clump_of, field)
-        low, wide = sector_profile(out.reshape(-1, 3), target.center)
-        miss = np.nan_to_num(low - target.low)                  # positive: the hair ends too high
-        history.append({"round": round_index + 1, "placement": dict(placement), "correction_mm": correction.round(1).tolist(),
-                        "hemline_error_mm": float(np.mean(np.abs(miss))), "width_error_mm": float(np.nanmean(np.abs(wide - target.wide))),
-                        "rods_mm": {z: rod_of(z)[0] for z, _ in ZONES}})
-        log(f"  round {round_index + 1}: hemline off by {np.mean(np.abs(miss)):.1f} mm, width by {history[-1]['width_error_mm']:.1f} mm, "
-            f"placement {placement}, rods {history[-1]['rods_mm']}")
-        correction = np.clip(correction + .8 * miss, -40, 90)
-    record["rounds"] = history
-    record["length_correction_mm"] = dict(zip(SECTORS, correction.round(1).tolist()))
+    # placement: how steeply the styled hair leaves the scalp
+    lead = unit(paths[:, 5].astype(float) - full.roots, [0, 0, -1.])
+    elevation = np.degrees(np.arcsin(np.clip((lead * unit(full.normals, [0, 0, 1.])).sum(1), -1, 1)))
+    placement = {}
+    for zone, _ in ZONES:
+        angle = float(np.median(elevation[masks[zone]]))
+        placement[zone] = "on_base" if angle > 40 else "half_off_base" if angle > 20 else "off_base"
+        record["zones"][zone].update({"placement": placement[zone], "styled_root_elevation_deg": angle})
 
-    # the corrected length map on every strand, then salon cuts for it
-    full = from_state(state, ids=valid_ids(state))
-    goal = np.minimum(full.length, np.maximum(np.minimum(full.length, style.length_m[full.ids]) + sector_weights(full) @ correction / 1000, .02))
+    # cuts for the length map
     cut_sample = from_state(state, max_strands=cut_strands, seed=7)
     order = np.searchsorted(full.ids, cut_sample.ids)
     began = time.time()
-    proposal = fit_plan(cut_sample, goal[order], Options(max_steps=max_cuts))
+    proposal = fit_plan(cut_sample, goal[order], Options(max_steps=max_cuts, margin_mm=trim_margin_mm, over_weight=over_weight))
+    record["trim_margin_mm"] = trim_margin_mm
     log(f"  cuts: {len(proposal.plan['operations'])} operations in {time.time() - began:.0f}s, mean |error| "
         f"{proposal.metrics['mean_abs_mm']:.1f} mm on the fit sample")
     record["cut_fit"] = {"metrics": proposal.metrics, "steps": proposal.steps, "seconds": time.time() - began}
-    perm_ops = operations(placement)
-    for op in perm_ops:
-        zone = op["id"][5:]
-        stock, rod_pitch, exact = rods[zone]
-        settled_r, settled_p, amount = ps.settled_helix(stock, rod_pitch, TIME_S)
-        record["zones"][zone].update({"placement": op["base_placement"], "rod_mm": stock, "rod_exact_mm": exact, "rod_pitch_mm": rod_pitch,
-                                      "setting": amount, "settled_radius_mm": settled_r * 1000, "settled_pitch_mm": settled_p * 1000})
-    result_plan = {**proposal.plan, "operations": proposal.plan["operations"] + perm_ops}
-    return result_plan, goal, full, record
+    perm_ops = [perm_operation(z, zones[z], *rods[z][:2], placement[z], -1 if z == "left" else 1) for z, _ in ZONES]
+    trim = {"id": "dry_trim", "type": "cut_length", "length_map": LENGTH_MAP, "min_keep_length_mm": 1.}
+    result_plan = {**proposal.plan, "operations": proposal.plan["operations"] + perm_ops + [trim]}
+    return result_plan, goal, full, record, (paths, reach)
 
 
-def evaluate(state, plan_, full, target, clump_of, field, goal=None):
-    """The plan's result on every strand: cut lengths, settled shapes and the comparison with the target."""
-    cuts = [op for op in plan_["operations"] if op["type"] != "perm"]
-    perms = [op for op in plan_["operations"] if op["type"] == "perm"]
-    keep = keep_lengths(full, cuts)
-    shapes = permed(full, keep, perms, clump_of, field)
+def curl_summary(shapes, keep, target):
     rng = np.random.default_rng(0)
-    pick = rng.choice(full.count, min(6000, full.count), replace=False)
+    pick = rng.choice(len(shapes), min(6000, len(shapes)), replace=False)
     result_curl = [curl_of(shapes[i]) for i in pick if keep[i] > .04]
     target_pick = rng.choice(len(target.offsets) - 1, min(6000, len(target.offsets) - 1), replace=False)
     target_curl = [curl_of(target.points[target.offsets[i]:target.offsets[i + 1]]) for i in target_pick]
@@ -264,12 +254,57 @@ def evaluate(state, plan_, full, target, clump_of, field, goal=None):
         r, p = helix(values[:, 0], values[:, 1])
         curl[name] = {"curvature_p50": float(np.median(values[:, 0])), "radius_mm_p50": float(np.median(r) * 1000),
                       "pitch_mm_p50": float(np.median(p) * 1000), "strands": int(len(values))}
-    report = compare(shapes.reshape(-1, 3), target, curls=curl)
+    return curl
+
+
+def truncate(shapes, length, keep):
+    """Curves sampled evenly over [0, length], cut back to `keep` (<= length) and resampled evenly again."""
+    m = shapes.shape[1]
+    x = (keep / np.maximum(length, 1e-9))[:, None] * np.linspace(0, m - 1, m)[None]
+    i = np.clip(np.floor(x).astype(int), 0, m - 2)
+    f = np.clip(x - i, 0, 1)[..., None]
+    rows = np.arange(len(shapes))[:, None]
+    return shapes[rows, i] * (1 - f) + shapes[rows, i + 1] * f
+
+
+def split(plan_):
+    """Cuts before the first perm, the perms, and the trims after them."""
+    kinds = [op["type"] for op in plan_["operations"]]
+    first = kinds.index("perm") if "perm" in kinds else len(kinds)
+    perms = [op for op in plan_["operations"] if op["type"] == "perm"]
+    return plan_["operations"][:first], perms, [op for op in plan_["operations"][first:] if op["type"] != "perm"]
+
+
+def evaluate(state, plan_, full, target, clump_of, field, styled, goal=None):
+    """The plan's result on every strand (cut, styled and settled, trimmed) compared with the target, and the same plan
+    without the styling. Length maps must be loaded (planner.forward.use_length_maps)."""
+    cuts, perms, trims = split(plan_)
+    keep = keep_lengths(full, cuts)
+    final = keep_lengths(full, trims, start=keep)
+    paths, reach = styled
+    axis = styling.resample_paths(paths, np.minimum(keep, reach))
+    shapes = truncate(permed(full, keep, perms, clump_of, field, paths=axis), keep, final)
+    report = compare(shapes.reshape(-1, 3), target, curls=curl_summary(shapes, final, target))
     if goal is not None:
-        error = (keep - goal) * 1000
+        error = (final - goal) * 1000
         report["length_vs_goal_mm"] = {"mean_abs": float(np.mean(np.abs(error))), "p90_abs": float(np.quantile(np.abs(error), .9)),
                                        "too_short_over_2mm": float(np.mean(error < -2))}
-    return keep, shapes, report
+        struct = (keep - goal) * 1000
+        report["salon_cuts_vs_goal_mm"] = {"mean_abs": float(np.mean(np.abs(struct))), "left_for_trim_mean": float(np.mean(np.maximum(struct, 0))),
+                                           "too_short_over_2mm": float(np.mean(struct < -2))}
+    unstyled = compare(truncate(permed(full, keep, perms, clump_of, field), keep, final).reshape(-1, 3), target)
+    return keep, final, shapes, axis, report, unstyled
+
+
+def ceiling(state, target):
+    """The nearest long target strand copied onto every root: what placing each hair freely could reach."""
+    from scipy.spatial import cKDTree
+    points, offsets = target.points, target.offsets
+    lengths = np.add.reduceat(np.r_[np.linalg.norm(np.diff(points, axis=0), axis=1), 0], offsets[:-1])
+    long = np.flatnonzero(lengths > .03)
+    _, nearest = cKDTree(points[offsets[:-1]][long]).query(state.roots)
+    copied = np.vstack([points[offsets[j]:offsets[j + 1]] - points[offsets[j]] + r for j, r in zip(long[nearest], state.roots)])
+    return compare(copied, target)
 
 
 def write_result(state, full, shapes, out, asset_id):
@@ -286,7 +321,7 @@ def write_result(state, full, shapes, out, asset_id):
     np.save(out / "result_strand_ids.npy", full.ids)
 
 
-def run(asset_config, target_config, out, *, root=".", log=print):
+def run(asset_config, target_config, out, *, root=".", trim_margin_mm=TRIM_MARGIN_MM, over_weight=25., max_cuts=8, log=print):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     began = time.time()
@@ -298,24 +333,33 @@ def run(asset_config, target_config, out, *, root=".", log=print):
     field = head_field(state)
     clump_of = ps.clumps(state.roots)
     log(f"{clump_of.max() + 1} curl clumps; planning ...")
-    plan_, goal, full, record = plan(state, style, target, clump_of=clump_of, field=field, log=log)
+    plan_, goal, full, record, styled = plan(state, style, target, clump_of=clump_of, field=field, trim_margin_mm=trim_margin_mm,
+                                             over_weight=over_weight, max_cuts=max_cuts, log=log)
     plan_["asset_id"] = state.config["asset_id"]
-    io.save_json(out / "plan.json", plan_)
-    np.savez_compressed(out / "length_goal.npz", strand_ids=full.ids, keep_length_m=goal)
+    every = np.ones(state.count)                          # the operator needs every selected strand: unusable ones are left alone
+    every[full.ids] = goal
+    np.savez_compressed(out / LENGTH_MAP, strand_ids=np.arange(state.count), keep_length_m=every)
+    io.save_json(out / "plan.json", validate_plan(plan_))
+    use_length_maps(plan_, out)
     log("evaluating every strand ...")
-    keep, shapes, report = evaluate(state, plan_, full, target, clump_of, field, goal)
-    cut_only = compare(ps.resample(full, keep).reshape(-1, 3), target)
+    keep, final, shapes, axis, report, unstyled = evaluate(state, plan_, full, target, clump_of, field, styled, goal)
+    np.savez_compressed(out / "styled_paths.npz", strand_ids=full.ids, keep_length_m=keep, paths=axis.astype(np.float32))
+    cut_only = compare(ps.resample(full, final).reshape(-1, 3), target)
     before = compare(ps.resample(full, full.length).reshape(-1, 3), target)
+    best = ceiling(state, target)
     write_result(state, full, shapes, out, f"{state.config['asset_id']}_as_{style.target_id}")
     np.save(out / "clumps.npy", clump_of)
     summary = {"source": str(asset_config), "target": str(target_config), "target_style": style.report, "planning": record,
-               "result": report, "cut_only": cut_only, "before": before, "seconds": round(time.time() - began, 1),
+               "result": report, "without_styling": unstyled, "cut_only": cut_only, "before": before, "ceiling": best,
+               "seconds": round(time.time() - began, 1),
                "models": {"cuts": "hair_ops.planner forward model (same as the operators)",
-                          "perm": "hair_ops.perm_shape settled-curl model: a geometric prediction, no physics, gravity or hair-hair contact"}}
+                          "styling": "hair_ops.styling: paths along the target's smoothed flow field; cut where they leave the target's volume",
+                          "perm": "hair_ops.perm_shape settled-curl model: a geometric prediction, no physics, gravity or hair-hair contact",
+                          "ceiling": "nearest long target strand copied onto every root"}}
     io.save_json(out / "report.json", summary)
-    log(f"silhouette IoU {report['iou_mean']:.3f} (before {before['iou_mean']:.3f}, cut only {cut_only['iou_mean']:.3f}); "
-        f"hemline off by {report['hemline_error_mm']:.1f} mm, width by {report['width_error_mm']:.1f} mm; "
-        f"curl radius {report['curl']['result']['radius_mm_p50']:.1f} vs {report['curl']['target']['radius_mm_p50']:.1f} mm")
+    log(f"silhouette IoU {report['iou_mean']:.3f} (before {before['iou_mean']:.3f}, cut only {cut_only['iou_mean']:.3f}, "
+        f"cut + perm without styling {unstyled['iou_mean']:.3f}, ceiling {best['iou_mean']:.3f}); hemline off by "
+        f"{report['hemline_error_mm']:.1f} mm, width by {report['width_error_mm']:.1f} mm")
     return summary
 
 
@@ -325,9 +369,13 @@ def main(argv=None):
     parser.add_argument("--target", required=True, help="目标发型的 asset.json（另一份重建）")
     parser.add_argument("--out", required=True)
     parser.add_argument("--root", default=".")
+    parser.add_argument("--trim-margin-mm", type=float, default=TRIM_MARGIN_MM, help="常规剪法给干剪留的余量")
+    parser.add_argument("--over-weight", type=float, default=25., help="规划剪法时，剪得过短相对留得过长的代价")
+    parser.add_argument("--max-cuts", type=int, default=8, help="常规剪法最多几步")
     args = parser.parse_args(argv)
     try:
-        run(args.asset_config, args.target, args.out, root=args.root)
+        run(args.asset_config, args.target, args.out, root=args.root, trim_margin_mm=args.trim_margin_mm, over_weight=args.over_weight,
+            max_cuts=args.max_cuts)
     except (OSError, ValueError, KeyError) as error:
         print(json.dumps({"status": "failed", "error": str(error)}, ensure_ascii=False), file=sys.stderr)
         return 1

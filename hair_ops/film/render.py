@@ -152,17 +152,19 @@ void main() {
     bool permed = (S.flags & 64) != 0, perming = (S.flags & 32) != 0;
     float keep = cut ? S.ka : S.kb;
     float at = min(s, keep);
-    vec3 nat = permed ? post_at(S.id, at, keep) : s > keep ? curve_at(S.id, keep, S.len) : in_pos;
+    float post_len = permed ? texelFetch(s_p, ivec2(S.id % %(W)d, S.id / %(W)d), 0).w : 1.;
+    vec3 nat = permed ? post_at(S.id, at, post_len) : s > keep ? curve_at(S.id, keep, S.len) : in_pos;
     vec3 p = perming ? perm_pose(S, at, nat) : pose(S, at, nat, u_time);
     vec3 T = in_tan;
     if ((S.flags & (4 | 64)) != 0) {
         float before = max(at - .004, 0.);
-        vec3 nb = permed ? post_at(S.id, before, keep) : curve_at(S.id, before, S.len);
+        vec3 nb = permed ? post_at(S.id, before, post_len) : curve_at(S.id, before, S.len);
         vec3 d = p - (perming ? perm_pose(S, before, nb) : pose(S, before, nb, u_time));
         if (dot(d, d) > 1e-12) T = normalize(d);
     }
     v_pos = p; v_tan = T;
     v_info = vec4(S.seed, (S.flags & 1) != 0 ? 1. : 0., s / max(S.len, 1e-4), 1.);
+    if ((S.flags & 2) != 0 && !cut && s > S.ka) v_active = 2.;          // what this step will cut off, marked
     v_zone = texelFetch(s_zone, ivec2(S.id % %(W)d, S.id / %(W)d), 0);
     gl_Position = u_mvp * vec4(p, 1.);
 }
@@ -180,10 +182,12 @@ void main() {
         gl_Position = vec4(2., 2., 2., 1.); v_info = vec4(0.); v_pos = vec3(0.); v_tan = vec3(0., 0., 1.); return;
     }
     float s = clamp(in_sid.x, S.ka, S.kb);
-    vec3 nat = (in_sid.x >= S.ka && in_sid.x <= S.kb) ? in_pos : curve_at(S.id, s, S.len);
+    bool permed = (S.flags & 64) != 0;
+    float post_len = permed ? texelFetch(s_p, ivec2(S.id % %(W)d, S.id / %(W)d), 0).w : 1.;
+    vec3 nat = permed ? post_at(S.id, s, post_len) : (in_sid.x >= S.ka && in_sid.x <= S.kb) ? in_pos : curve_at(S.id, s, S.len);
     vec3 p = pose(S, s, nat, S.t_cut);                 // the cut piece as it was when the scissors closed
     float mid = .5 * (S.ka + S.kb);
-    vec3 m = pose(S, mid, curve_at(S.id, mid, S.len), S.t_cut);
+    vec3 m = pose(S, mid, permed ? post_at(S.id, mid, post_len) : curve_at(S.id, mid, S.len), S.t_cut);
     float land = sqrt(max(m.z - u_floor, 0.) / 1.4);
     float t = min(tau, land);
     vec3 axis = normalize(vec3(sin(S.seed * 91.7), cos(S.seed * 53.3), sin(S.seed * 27.1) + .2));
@@ -199,7 +203,7 @@ void main() {
     v_info = vec4(S.seed, 1., s / max(S.len, 1e-4), 1. - smoothstep(.6 * u_fall, u_fall, tau));
     gl_Position = u_mvp * vec4(p, 1.);
 }
-"""
+""".replace("%(W)d", str(TEX_W))
 
 LIGHTING = """
 uniform vec3 u_eye, u_key, u_fill, u_rim, u_head;
@@ -230,7 +234,7 @@ vec3 encode(vec3 c) { return pow(c / (1. + .30 * c), vec3(1. / 2.2)); }
 """
 
 HAIR_FS = "#version 330\n" + LIGHTING + """
-uniform vec3 u_base, u_tint; uniform float u_tint_gain, u_dim, u_zone_gain, u_wet;
+uniform vec3 u_base, u_tint; uniform float u_tint_gain, u_dim, u_zone_gain, u_wet, u_excess;
 in vec3 v_pos; in vec3 v_tan; in vec4 v_info; in vec4 v_zone; in float v_active;
 out vec4 f_color;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -240,7 +244,9 @@ void main() {
     vec3 base = u_base * (.72 + .62 * v_info.x) * mix(.85, 1.25, clamp(v_info.z, 0., 1.));
     base = v_info.y > .5 ? mix(base, u_tint * (.6 + .5 * v_info.x), .8 * u_tint_gain) : base * u_dim;
     base = mix(base, v_zone.rgb * (.55 + .45 * v_info.x), u_zone_gain * v_zone.w);
-    base *= 1. + .55 * v_active;                    // the subsection in hand reads a little lighter
+    float excess = step(1.5, v_active) * step(.001, u_excess);
+    base *= 1. + .55 * min(v_active, 1.) * (1. - excess);   // the subsection in hand reads a little lighter
+    base = mix(base, vec3(.62, .07, .05), .85 * u_excess * excess);      // hair this trim removes
     base *= 1. - .42 * u_wet * v_info.y;            // lotion on: wet hair reads darker
     float shade = hair_light(v_pos) * mesh_light(v_pos);
     float tl = dot(T, u_key), tf = dot(T, u_fill), tr = dot(T, u_rim);
@@ -703,11 +709,16 @@ class Renderer:
         flags = np.zeros(n)
         if permed and getattr(self.scene, "permed", None) is not None:
             flags = self.scene.permed * float(PERMED)
+            self._write("p", np.c_[np.zeros((n, 3)), self._post_length()])
         self._write("a", np.c_[np.zeros((n, 3)), never])
         self._write("b", np.c_[keep, keep, flags, self.scene.sample.length])
         self._write("c", np.c_[never, never, np.ones(n), np.zeros(n)])
         self.v_tail = None
         self.loaded = key
+
+    def _post_length(self):
+        length = getattr(self.scene, "post_length", None)
+        return self.scene.final_keep if length is None else length
 
     def load_step(self, step):
         if self.loaded == ("step", step.index):
@@ -720,6 +731,9 @@ class Renderer:
             self._write("p", st["rod"])
             self._write("q", st["axis"])
             self._write("w", st["wind"])
+        if getattr(step, "trim", False):                 # trimming settled curls
+            flags = flags + self.scene.permed * float(PERMED)
+            self._write("p", np.c_[np.zeros((len(flags), 3)), self._post_length()])
         self._write("a", np.c_[st["direction"], st["t_lift"]])
         self._write("b", np.c_[step.keep_before, step.keep_after, flags, sample.length])
         self._write("c", np.c_[st["t_cut"], st["t_release"], st["comb_time"], st["c_max"]])
@@ -935,7 +949,9 @@ class Renderer:
         for vao, _, model, colour, metal, skin in meshes:
             self._set(self.p_mesh, u_model=model, u_color=colour, u_metal=metal, u_skin=skin)
             vao.render(gl.TRIANGLES)
-        tint, dim, zone_gain, wet = 0., 1., 0., 0.
+        tint, dim, zone_gain, wet, excess = 0., 1., 0., 0., 0.
+        if step is not None and getattr(step, "trim", False):
+            excess = sc._ease((local - sc.STEP_INTRO + .4) / .5)
         if step is not None and step.kind == "perm":
             wet = sc._ease((local - step.perm["process"][0]) / .8) * (1 - sc._ease((local - step.perm["removal"] - 1.) / 1.5))
         if kind == "sections" and keep is None:
@@ -947,7 +963,7 @@ class Renderer:
             dim = 1. - .3 * flash * min(enter, leave)
         for program in (self.p_hair, self.p_tail):
             self._set(program, u_mvp=mvp, u_base=HAIR_COLOR, u_tint=TINT_COLOR, u_tint_gain=float(tint), u_dim=float(dim),
-                      u_zone_gain=float(zone_gain), u_wet=float(wet))
+                      u_zone_gain=float(zone_gain), u_wet=float(wet), u_excess=float(excess))
         ctx.line_width = float(np.clip(.24 / (self.camera or (lambda t: sc.camera(scene, t)))(t)[3], 1., 2.2))   # closer in, thicker strands
         self.v_hair.render(gl.LINES)
         if tails:

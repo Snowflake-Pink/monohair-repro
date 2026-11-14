@@ -82,28 +82,60 @@ def restyled(pair):
     return root, summary
 
 
-def test_restyle_plans_cuts_then_perms_and_gets_closer(restyled):
+def test_restyle_plans_cuts_perms_and_a_dry_trim_and_gets_closer(restyled):
     root, summary = restyled
     plan = validate_plan(io.read_json(root / "out" / "plan.json"))
-    kinds = [op["type"] for op in plan["operations"]]
-    assert "perm" in kinds and kinds.index("perm") == len(kinds) - kinds[::-1].count("perm")       # perms come last
-    from hair_ops.restyle import ROD_SIZES_MM
-    assert all(op["rod_diameter_mm"] in ROD_SIZES_MM for op in plan["operations"] if op["type"] == "perm")
+    from hair_ops.restyle import ROD_SIZES_MM, split
+    cuts, perms, trims = split(plan)
+    assert cuts and perms and [op["id"] for op in trims] == ["dry_trim"] and plan["operations"][-1]["id"] == "dry_trim"
+    assert all(op["type"] != "perm" for op in cuts) and all(op["rod_diameter_mm"] in ROD_SIZES_MM for op in perms)
+    with np.load(root / "out" / trims[0]["length_map"]) as data:      # covers every strand, as the operator requires
+        assert np.array_equal(data["strand_ids"], np.arange(load_asset(summary["source"], root).count)) and (data["keep_length_m"] > 0).all()
     assert summary["result"]["iou_mean"] > summary["before"]["iou_mean"] + .05
-    assert summary["result"]["hemline_error_mm"] < summary["before"]["hemline_error_mm"]
+    assert summary["result"]["iou_mean"] >= summary["without_styling"]["iou_mean"] - .02
+    assert summary["result"]["iou_mean"] <= summary["ceiling"]["iou_mean"] + .02
+    assert summary["result"]["length_vs_goal_mm"]["mean_abs"] < summary["result"]["salon_cuts_vs_goal_mm"]["mean_abs"] + 1e-9
     result = load_asset(root / "out" / "result_asset.json", root)
     assert result.count == len(np.load(root / "out" / "result_strand_ids.npy"))
 
 
-def test_film_shows_the_perm_after_the_cuts(restyled):
+def test_forward_model_reads_length_maps_like_the_operator(restyled, tmp_path):
+    from hair_ops.operators import execute
+    from hair_ops.planner.forward import keep_lengths, use_length_maps
+    root, summary = restyled
+    state = load_asset(summary["source"], root)
+    sample = from_state(state)
+    rng = np.random.default_rng(4)
+    lengths = np.ones(state.count)
+    lengths[sample.ids] = sample.length * rng.uniform(.3, 1.2, sample.count)
+    np.savez(tmp_path / "map.npz", strand_ids=np.arange(state.count), keep_length_m=lengths)
+    plan = {"operations": [{"id": "m", "type": "cut_length", "length_map": "map.npz", "min_keep_length_mm": 1.}]}
+    with pytest.raises(ValueError, match="use_length_maps"):
+        keep_lengths(from_state(state), [{"id": "x", "type": "cut_length", "length_map": "never_loaded.npz"}])
+    use_length_maps(plan, tmp_path)
+    predicted = keep_lengths(sample, plan["operations"])
+    execute(state, plan["operations"][0], tmp_path)
+    assert np.allclose(state.lengths()[sample.ids], predicted, atol=1e-6)
+
+
+def test_film_shows_the_perm_after_the_cuts_and_the_trim_last(restyled):
     from hair_ops.film import scene as sc
+    from hair_ops.film.restyle_film import script_for
+    from hair_ops.planner.forward import use_length_maps
     root, summary = restyled
     plan = io.read_json(root / "out" / "plan.json")
+    use_length_maps(plan, root / "out")
     state = load_asset(summary["source"], root)
-    film = sc.build(state, plan)
-    perm = film.steps[-1]
-    assert perm.kind == "perm" and all(step.kind != "perm" for step in film.steps[:-1])
+    script = script_for(plan, state, summary, root / "out" / "styled_paths.npz")
+    film = sc.build(state, plan, script=script)
+    kinds = [step.kind for step in film.steps]
+    trim = film.steps[-1] if getattr(film.steps[-1], "trim", False) else None
+    perm = film.steps[-2] if trim else film.steps[-1]
+    assert perm.kind == "perm" and kinds.count("perm") == 1 and perm.perm["styled"]
     assert film.post_curves.shape == (film.sample.count, sc.CURVE, 3) and film.permed is perm.selected
+    assert np.allclose(film.post_length, perm.keep_after)
+    if trim is not None:
+        assert np.all(trim.keep_after <= trim.keep_before + 1e-12) and np.array_equal(film.final_keep, trim.keep_after)
     rods = perm.perm["rods"]
     assert len(rods) == len(perm.passes) and all(r["t_remove"] > perm.perm["rinse"][1] for r in rods)
     from hair_ops.film.perm import rod_position
@@ -117,7 +149,7 @@ def test_film_shows_the_perm_after_the_cuts(restyled):
         renderer = Renderer(film, 320, 180, supersample=1, shadow_size=512)
     except Exception as error:                      # no usable OpenGL on this machine
         pytest.skip(f"no offscreen OpenGL: {error}")
-    start = film.step_start[-1]
+    start = film.step_start[kinds.index("perm")]
     before = renderer.render(start + .1).astype(int)
     wound = renderer.render(start + perm.perm["process"][0] + 1.).astype(int)
     curled = renderer.render(film.duration - 1.).astype(int)
