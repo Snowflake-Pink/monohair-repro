@@ -1,0 +1,6 @@
+Registration 0.006819476161673169
+Rooted 145304 of 173205 source root distances {'min': 1.0146487506862159e-07, 'median': 0.0024262890095900734, 'p95': 0.016783323902556203, 'max': 0.038926865889980934}
+Root displacement {'min': 5.364266987371932e-07, 'median': 0.010090582981782798, 'p95': 0.024209635864683166, 'max': 0.03158377220733905}
+Clearance pass 1 candidates 2622146 corrected 3737
+Clearance pass 2 candidates 2622146 corrected 0
+Clearance pass 3 candidates 2622146 corrected 0

@@ -1,0 +1,35 @@
+{
+  "method": "MonoHair anatomical head prior + scan face + wide-band biharmonic fairing",
+  "source": "me_video_scan/head.obj",
+  "template": "assets/head_template.obj",
+  "scalp": "estimated, not measured bare scalp",
+  "face": "original scan triangles and UV; protected feature positions unchanged",
+  "transition_band_m": 0.022,
+  "texture_band_m": 0.024,
+  "scale": "inherited assumed scale, NOT measured",
+  "hair_integration": "not verified with team hair asset",
+  "vertices": 26646,
+  "triangles": 50374,
+  "fixed_scan_vertices": 6618,
+  "moved_scan_vertices": 2750,
+  "max_transition_displacement_m": 0.013249676183348253,
+  "template_anchor_rmse_m": 0.007625649132000687,
+  "open_neck_radial_fallbacks": 32,
+  "growth_vertices": 14904,
+  "growth_triangles": 29196,
+  "watertight": true,
+  "winding_consistent": true,
+  "skin_color_reference_rgb": [
+    217.7614275000002,
+    205.3931971191051,
+    195.3791262819886
+  ],
+  "verification_file": "validation.json",
+  "hair_contact_check": "hair_contact_check.json",
+  "browser_checked_modes": [
+    "photo-textured head",
+    "white clay head",
+    "labelled procedural stubble"
+  ],
+  "delivery_status": "integration candidate; team hair asset required for final combined acceptance"
+}

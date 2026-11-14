@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "format": "tar+gzip",
+  "archive_bytes": 308842488,
+  "archive_sha256": "b48345edca71a0f7055083c33af3d5d5743a01145edcecf9af325c6bbcf66573",
+  "payload_bytes": 346599888,
+  "parts": [
+    {
+      "path": "model_parts/models.tar.gz.part-001",
+      "bytes": 47185920,
+      "sha256": "085d54eb50c121d5c64d2fe26c22d6d448eb62c2fd1368a43e2756006b82ef2a"
+    },
+    {
+      "path": "model_parts/models.tar.gz.part-002",
+      "bytes": 47185920,
+      "sha256": "3d8f04c69bfcef50c958ae6ca9fd785d06660d9957b7d171876bb7ce48d6703d"
+    },
+    {
+      "path": "model_parts/models.tar.gz.part-003",
+      "bytes": 47185920,
+      "sha256": "3c203d747251394647bfdac55981bd5949522adaf349cbad6342a6d0b39fb30b"
+    },
+    {
+      "path": "model_parts/models.tar.gz.part-004",
+      "bytes": 47185920,
+      "sha256": "47cd56de92f9a7e9b286e427f10267badaaebcc0e25bdd14fdbc7397c0fed493"
+    },
+    {
+      "path": "model_parts/models.tar.gz.part-005",
+      "bytes": 47185920,
+      "sha256": "71aa2116cef4a253cd6a3ded511bc360e02c3141a2c2a0605a81259df6411662"
+    },
+    {
+      "path": "model_parts/models.tar.gz.part-006",
+      "bytes": 47185920,
+      "sha256": "a581bcd66ac2645c6fa36692af17116333d37847dc13d56fb5022a8dcc21515a"
+    },
+    {
+      "path": "model_parts/models.tar.gz.part-007",
+      "bytes": 25726968,
+      "sha256": "59b40461c09192d6fb47e78ee2592f0d6b94ca5d332d95a5864d7623f68a6071"
+    }
+  ]
+}

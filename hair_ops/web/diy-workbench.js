@@ -29,8 +29,9 @@ export class DIYWorkbench {
     this.onColorPreview=onColorPreview;
     this.sessions=new Map();this.busy=false;this.jsonDirty=false;this.displayed=null;
     container.innerHTML=`<div class="controls-scroll">
-      <div class="eyebrow">自主 DIY / 剪 · 烫 · 染</div><h1>设计你的发型</h1>
-      <p class="intro">选区域、调参数，先快速看效果，满意后再生成完整头发。</p>
+      <section class="plan-panel" aria-labelledby="plan-panel-title">
+      <div class="eyebrow">YOUR DESIGN / 自主创作</div><h1 id="plan-panel-title">我的发型方案</h1>
+      <p class="intro">选择头发，安排步骤。每一步都可以单独选区。</p>
       <label>选择头发<select id="asset" aria-label="头发资产"></select></label>
       <label>选择起始方案<select id="preset" aria-label="手写方案模板"></select></label>
       <p class="hint preset-description" id="preset-description"></p>
@@ -40,9 +41,7 @@ export class DIYWorkbench {
       <p class="hint">按顺序作用于同一份头发，可分别设置不同区域。</p><ol id="operation-list" class="operation-list"></ol>
       <div class="step-actions"><button id="step-up" aria-label="将当前步骤上移">↑ 上移</button><button id="step-down" aria-label="将当前步骤下移">↓ 下移</button><button id="step-copy">复制步骤</button><button id="step-delete">删除步骤</button></div>
       <div class="add-step"><select id="add-type" aria-label="新增操作类型"></select><button id="step-add">＋ 添加步骤</button></div></section>
-      <section class="selected-editor" aria-labelledby="edit-step-title"><h2 id="edit-step-title"></h2>
-      <button id="inspect-step" class="inspect-step wide-button" type="button">查看这一步的选区</button>
-      <label>这一步做什么<select id="operation-type" aria-label="当前步骤类型"></select></label><div id="operation-editor"></div></section>
+      <details class="plan-library"><summary>保存与导入</summary>
       <details class="saved-plans"><summary>我的方案 · 保存在本机</summary>
       <label>方案名称<input id="saved-name" maxlength="60" placeholder="例如：后区大卷，前侧留长" aria-label="方案名称"></label>
       <button id="save-plan" class="wide-button">保存为新方案</button>
@@ -53,10 +52,17 @@ export class DIYWorkbench {
       <details class="advanced"><summary>高级：编辑完整 JSON</summary><textarea id="plan" spellcheck="false" aria-label="完整操作方案 JSON"></textarea>
       <div class="json-actions"><button id="apply-json">应用 JSON 修改</button><button id="discard-json">还原 JSON 文本</button></div>
       <p class="hint" id="json-note">表单会保留已有的高级字段。网页使用数值方案，外部文件仍通过 CLI 使用。</p></details>
-      </div><div class="controls-actions"><p id="draft-match" class="draft-match" role="status"></p><p id="draft-note" class="draft-note">每次预览或生成都从原始资产开始，执行上方全部步骤。</p>
+      </details></section>
+      <section class="editor-rail" aria-label="当前步骤参数与生成">
+      <div class="parameters-scroll">
+      <div class="eyebrow">STEP SETTINGS / 当前步骤</div>
+      <section class="selected-editor" aria-labelledby="edit-step-title"><h2 id="edit-step-title"></h2>
+      <button id="inspect-step" class="inspect-step wide-button" type="button">查看这一步的选区</button>
+      <label>这一步做什么<select id="operation-type" aria-label="当前步骤类型"></select></label><div id="operation-editor"></div></section>
+      </div><div class="controls-actions"><p id="draft-match" class="draft-match" role="status"></p><p id="draft-note" class="draft-note">每次预览或生成都从原始资产开始，执行方案中的全部步骤。</p>
       <button id="preview-button" class="preview-button">预览效果</button><button class="primary" id="run">生成完整发型 <span>→</span></button>
       <div id="job" hidden><div class="job-line"><span id="job-text">准备中</span><span id="job-percent"></span></div><progress id="progress" max="1"></progress></div>
-      <p class="error" id="error" role="alert" hidden></p></div>`;
+      <p class="error" id="error" role="alert" hidden></p></div></section></div>`;
     this.$=id=>container.querySelector('#'+id);
     this.$('inspect-step').disabled=typeof onInspect!=='function';
     for(const id of ['add-type','operation-type'])for(const [value,label]of Object.entries(OP_LABELS))this.$(id).add(new Option(label,value));
@@ -103,7 +109,7 @@ export class DIYWorkbench {
     this.guard();const snapshot=this.draftSnapshot();
     if(add||snapshot.operation.type!=='dye')await this.appendStep('dye');
     else await this.requestEditView();
-    const scroller=this.container.querySelector('.controls-scroll'),palette=this.container.querySelector('.dye-color-row');
+    const scroller=this.container.querySelector('.parameters-scroll'),palette=this.container.querySelector('.dye-color-row');
     if(scroller&&palette)scroller.scrollTo({top:scroller.scrollTop+palette.getBoundingClientRect().top-scroller.getBoundingClientRect().top-8,behavior:'auto'});
   }
   clearRootBrush(){this.setRootBrush([]);}

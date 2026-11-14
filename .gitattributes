@@ -1,0 +1,2 @@
+# Compressed model volumes are ordinary Git objects; avoid costly delta search.
+integrations/photo_head/model_parts/*.part-* binary -delta
