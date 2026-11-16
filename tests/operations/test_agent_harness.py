@@ -196,3 +196,92 @@ def test_partial_target_and_cli(dome, tmp_path):
     listed = json.loads(subprocess.run([sys.executable, "-m", "hair_ops.agent", "tools"], capture_output=True, text=True).stdout)
     assert [t["name"] for t in listed["tools"]] == list(TOOLS) and listed["instructions"]
     assert subprocess.run(command, capture_output=True, text=True).returncode == 1                  # the session directory is kept
+
+
+def mcp_target(dome, tmp_path):
+    path = tmp_path / "target.npz"
+    np.savez(path, strand_ids=dome["target"].strand_ids, keep_length_m=dome["target"].keep_length_m)
+    return path
+
+
+def test_edit_plan_can_start_from_an_empty_plan(dome):
+    session = open_session(dome, limits=Limits(max_plan_steps=1))
+    first = session.call("edit_plan", {"edits": [{"action": "add", "operation": TRUTH[0]}]})
+    assert first["ok"] and first["operations"] == 1
+    validate_plan(session.candidate(first["candidate"]).plan)
+    more = session.call("edit_plan", {"base_candidate": first["candidate"], "edits": [{"action": "add", "operation": TRUTH[1]}]})
+    assert not more["ok"] and "上限" in more["error"]
+
+
+def test_mcp_server_serves_only_the_whitelisted_tools(dome, tmp_path):
+    import io as text_io
+    from hair_ops.agent import mcp_server
+    args = mcp_server.parser().parse_args(["--asset-config", str(dome["config"]), "--target", str(mcp_target(dome, tmp_path)),
+                                           "--out", str(tmp_path / "s"), "--root", str(dome["root"]), "--max-plan-steps", "1",
+                                           "--tools", "inspect_asset,edit_plan,evaluate_plan,finalize", "--client-label", "test-client"])
+    requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "propose_plan", "arguments": {}}},
+                {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                 "params": {"name": "edit_plan", "arguments": {"edits": [{"action": "add", "operation": TRUTH[0]}]}}},
+                {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "evaluate_plan", "arguments": {"candidate": "c01"}}},
+                {"jsonrpc": "2.0", "id": 6, "method": "resources/list"}]
+    out = text_io.StringIO()
+    mcp_server.serve(args, [json.dumps(r) + "\n" for r in requests] + ["not json\n"], out)
+    replies = {r["id"]: r for r in map(json.loads, out.getvalue().splitlines())}
+    assert set(replies) == {1, 2, 3, 4, 5, 6, None}                     # no reply to the notification
+    tools = replies[2]["result"]["tools"]
+    assert [t["name"] for t in tools] == ["inspect_asset", "edit_plan", "evaluate_plan", "finalize"]
+    for spec in tools:
+        Draft202012Validator.check_schema(spec["inputSchema"])
+    def payload(i):
+        return replies[i]["result"]["isError"], json.loads(replies[i]["result"]["content"][0]["text"])
+    assert payload(3)[0] and "propose_plan" in payload(3)[1]["error"]
+    assert payload(4) == (False, payload(4)[1]) and payload(4)[1]["candidate"] == "c01"
+    assert not payload(5)[0] and payload(5)[1]["metrics"]["mean_abs_mm"] >= 0
+    assert replies[6]["error"]["code"] == -32601 and replies[None]["error"]["code"] == -32700
+    report = io.read_json(tmp_path / "s" / "session.json")
+    assert report["status"] == "aborted" and report["model"] == "test-client" and report["tool_calls"] == 2
+
+
+FAKE_CLAUDE = r'''
+import json, subprocess, sys
+argv = sys.argv[1:]
+config = json.load(open(argv[argv.index("--mcp-config") + 1]))["mcpServers"]["hair"]
+import os
+server = subprocess.Popen([config["command"], *config["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                          env={**os.environ, **config["env"]})
+def rpc(i, method, params):
+    server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n"); server.stdin.flush()
+    return json.loads(server.stdout.readline())["result"]
+rpc(0, "initialize", {"protocolVersion": "2025-06-18"})
+names = [t["name"] for t in rpc(1, "tools/list", {})["tools"]]
+calls = [("inspect_asset", {}), ("edit_plan", {"edits": [{"action": "add", "operation": {"type": "cut_plane", "height_below_nose_mm": 90, "slope": -0.1}}]}),
+         ("evaluate_plan", {"candidate": "c01"}), ("finalize", {"candidate": "c01", "summary": "测试"})]
+for k, (name, arguments) in enumerate(calls):
+    print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__hair__" + name, "input": arguments}]}}))
+    rpc(10 + k, "tools/call", {"name": name, "arguments": arguments})
+server.stdin.close(); server.wait()
+print(json.dumps({"type": "result", "result": "完成 " + ",".join(names), "num_turns": 5, "total_cost_usd": 0.0, "is_error": False,
+                  "modelUsage": {"fake-model": {}}}))
+'''
+
+
+def test_claude_code_runner_drives_the_session_through_the_mcp_server(dome, tmp_path):
+    from hair_ops.agent import claude_code
+    fake = tmp_path / "fake_claude"
+    fake.write_text(f"#!{sys.executable}\n" + FAKE_CLAUDE)
+    fake.chmod(0o755)
+    import argparse
+    record = claude_code.run(argparse.Namespace(
+        asset_config=str(dome["config"]), target=str(mcp_target(dome, tmp_path)), out=str(tmp_path / "run"), root=str(dome["root"]),
+        model="fake", mode="design", request="一步", max_plan_steps=1, max_candidates=4, max_tool_calls=10, sample_strands=4000,
+        server_prefix="", claude=str(fake), timeout=300., max_budget_usd=0.))
+    assert record["exit_code"] == 0 and record["models"] == ["fake-model"]
+    assert record["tool_uses"] == {"inspect_asset": 1, "edit_plan": 1, "evaluate_plan": 1, "finalize": 1}
+    assert record["final_text"] == "完成 inspect_asset,inspect_target,edit_plan,evaluate_plan,finalize"   # design mode: no solver
+    session = record["session"]
+    assert session["status"] == "finalized" and session["model"] == "claude-code:fake" and session["final_candidate"] == "c01"
+    command = io.read_json(tmp_path / "run" / "command.json")["argv"]
+    assert command[command.index("--tools") + 1] == "" and command[command.index("--allowedTools") + 1] == "mcp__hair"

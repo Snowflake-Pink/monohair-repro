@@ -134,11 +134,16 @@ EDIT = {"type": "object", "properties": {
     "required": ["action"], "additionalProperties": False}
 
 
-@tool("edit_plan", "在一个候选的基础上手动修改，生成新候选：改某一步的参数（set）、删除一步（remove）、追加一步（add）。",
+@tool("edit_plan", "手动写方案，生成新候选：在一个候选的基础上改某一步的参数（set）、删除一步（remove）、追加一步（add）；"
+      "不给 base_candidate 时从空方案开始（只能 add）。",
       {"base_candidate": CANDIDATE, "edits": {"type": "array", "items": EDIT, "minItems": 1, "maxItems": 16}},
-      required=("base_candidate", "edits"))
+      required=("edits",))
 def edit_plan(session, args):
-    plan = copy.deepcopy(session.candidate(args["base_candidate"]).plan)
+    if "base_candidate" in args:
+        plan = copy.deepcopy(session.candidate(args["base_candidate"]).plan)
+    else:
+        plan = {"schema_version": "1.0", "asset_id": session.sample.asset_id, "units": "mm",
+                "coordinate_system": "blender_z_up_centered_v1", "operations": []}
     operations = plan["operations"]
     def find(step):
         for index, operation in enumerate(operations):

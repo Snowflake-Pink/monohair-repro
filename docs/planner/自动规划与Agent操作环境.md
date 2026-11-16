@@ -168,6 +168,23 @@ report = run_session(session, ModelPolicy(MyAdapter()))
 
 仓库里旧的 `scripts/haircut_agent.py` 是第一阶段针对 `haircut_tool.py` 的运行器，只能调三个数字。本模块面向 `hair_ops`，与它相互独立，旧脚本没有改动。
 
+### 用 Claude Code 作为操作环境（`claude -p` + MCP）
+
+除了自己写适配器，也可以直接把 Claude Code 当作 Agent 的外层循环。`hair_ops/agent/mcp_server.py` 把一个会话的工具按 MCP（stdio）提供出去，`hair_ops/agent/claude_code.py` 用无界面的 `claude -p` 驱动它：
+
+```bash
+python -m hair_ops.agent.claude_code --asset-config assets/me_big_wavy1/asset.json \
+    --target runs/agent/salon_target.npz --out runs/agent/haiku_design_1 \
+    --model haiku --mode design --max-plan-steps 1 \
+    --server-prefix "srun --jobid=<作业号> --overlap -N1 -n1 -c4 --gres=gpu:0"
+```
+
+- `--mode design`：不给求解器，模型自己选手法、参数和分区，用 `edit_plan`（不给 `base_candidate` 时从空方案开始）写出操作，再用 `evaluate_plan` 看前向模型的结果，提示词见 `DESIGN_INSTRUCTIONS`。`--mode solver`：模型调用 `propose_plan` 让求解器拟合，再检查和修改。
+- Claude Code 的内置工具全部关闭（`--tools ""`），只允许这个 MCP 服务（`--allowedTools mcp__hair`），工作目录是空目录。所以模型只能通过 `PlanningSession.call` 行动，预算、校验、验收规则和 trace 与其他策略相同。
+- 工具服务可以加前缀在计算节点上运行。计算节点不能连外网，所以 `claude -p` 本身在登录节点上跑，两边通过 stdio 连接。
+- 输出：`transcript.jsonl` 是 Claude Code 的事件流（每一轮的文字和工具调用）；`session/` 是会话自己的 trace、候选和定稿方案；`run.json` 汇总模型、轮数、费用、工具调用次数和最终指标。
+- **要在自己的终端里运行**。在 Claude Code 会话里启动的 `claude` 进程在这台机器上几秒到几十秒就会被 SIGKILL。不是内存不足，也不是 Bash 沙箱的问题，来源没有查到。`runs/agent/run_haiku_trials.sh` 是一键脚本。
+
 ## 4. 验证结果
 
 以下都是本机实际运行的结果，没有调用任何模型。
