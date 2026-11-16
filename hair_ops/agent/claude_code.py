@@ -83,8 +83,7 @@ def run(args):
                "--append-system-prompt", instructions, "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
     if args.max_budget_usd:
         command += ["--max-budget-usd", str(args.max_budget_usd)]
-    # a standalone headless session at the model's default effort: a child-session marker inherited from a surrounding
-    # Claude Code session gets the run stopped after about 20 s
+    # a standalone headless session at the model's default effort, not a child of a surrounding Claude Code session
     environment = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_EFFORT", "CLAUDE_CODE_CHILD_SESSION")}
     io.save_json(out / "command.json", {"argv": command, "cwd": str(workspace)})
     began, exit_code = time.time(), None
