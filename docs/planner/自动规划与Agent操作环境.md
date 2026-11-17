@@ -183,7 +183,8 @@ python -m hair_ops.agent.claude_code --asset-config assets/me_big_wavy1/asset.js
 - Claude Code 的内置工具全部关闭（`--tools ""`），只允许这个 MCP 服务（`--allowedTools mcp__hair`），工作目录是空目录。所以模型只能通过 `PlanningSession.call` 行动，预算、校验、验收规则和 trace 与其他策略相同。
 - 工具服务可以加前缀在计算节点上运行。计算节点不能连外网，所以 `claude -p` 本身在登录节点上跑，两边通过 stdio 连接。
 - 输出：`transcript.jsonl` 是 Claude Code 的事件流（每一轮的文字和工具调用）；`session/` 是会话自己的 trace、候选和定稿方案；`run.json` 汇总模型、轮数、费用、工具调用次数和最终指标。
-- 实验室登录节点上，进程名为 `claude` 的进程过几秒到几十秒会被 SIGKILL。要像 `~/.bashrc` 里那样通过 `clagent` 硬链接启动（`--claude <路径>/clagent`），并只走 17895 端口的 HTTP 代理。`examples/agent/haiku_one_step.sh` 已经这样做了。
+- 示例脚本从环境变量或 `examples/agent/local.env`（不入库，模板见 `local.env.example`）读取本机设置：`CLAUDE_BIN`（Claude Code 可执行文件）、`CLAUDE_PROXY`（HTTP 代理）、`CLAUDE_TMPDIR`（临时目录）。
+- 实验室登录节点上，进程名为 `claude` 的进程过几秒到几十秒会被 SIGKILL。在那里要把 `CLAUDE_BIN` 指向同一个可执行文件的另一个名字（例如硬链接 `clagent`），并设置代理。
 - `claude -p` 会读取 `~/.claude/settings.json`，所以其中的代理设置和 hook（SessionStart、UserPromptSubmit 的 IP 检查）同样生效。
 
 ## 4. 验证结果

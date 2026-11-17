@@ -1,23 +1,29 @@
 #!/bin/bash
 # One haircut step planned by Haiku through Claude Code (claude -p), three runs without the solver and one with it,
 # then scored against the solver's best single step and the demo's first step.
-# claude is started the way ~/.bashrc does it: through the `clagent` hard link (processes named `claude` get killed on
-# this login node), with only the HTTP proxy on 17895 and temp files under ~/opd_home/tmp.
+# Settings come from the environment, or from examples/agent/local.env (not tracked) if it exists:
+#   CLAUDE_BIN     the Claude Code executable (default: claude)
+#   CLAUDE_PROXY   an HTTP proxy for it (default: none)
+#   CLAUDE_TMPDIR  its temp directory (default: unchanged)
 #   bash examples/agent/haiku_one_step.sh [slurm job id for the tool server; empty = run it here]
 set -u
 cd "$(dirname "$0")/../.."      # the repository root
-JOB=${1-13632962}
+JOB=${1-}
 PREFIX=""
 if [ -n "$JOB" ] && [ -n "$(squeue -h -j "$JOB" -t R 2>/dev/null)" ]; then
   PREFIX="srun --jobid=$JOB --overlap -N1 -n1 -c4 --gres=gpu:0"
 fi
 echo "tool server: ${PREFIX:-login node}"
-native=$(readlink -f "$(type -P claude)")
-CLAUDE_BIN="$(dirname "$native")/clagent"
-[ "$native" -ef "$CLAUDE_BIN" ] || ln -f -- "$native" "$CLAUDE_BIN"
-unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
-export HTTP_PROXY=http://127.0.0.1:17895 HTTPS_PROXY=http://127.0.0.1:17895 http_proxy=http://127.0.0.1:17895 \
-       https_proxy=http://127.0.0.1:17895 ALL_PROXY= CLAUDE_CODE_TMPDIR="$HOME/opd_home/tmp" TMPDIR="$HOME/opd_home/tmp"
+[ -f examples/agent/local.env ] && . examples/agent/local.env
+CLAUDE_BIN=${CLAUDE_BIN:-claude}
+if [ -n "${CLAUDE_PROXY:-}" ]; then
+  unset ALL_PROXY all_proxy
+  export HTTP_PROXY=$CLAUDE_PROXY HTTPS_PROXY=$CLAUDE_PROXY http_proxy=$CLAUDE_PROXY https_proxy=$CLAUDE_PROXY
+fi
+if [ -n "${CLAUDE_TMPDIR:-}" ]; then
+  mkdir -p "$CLAUDE_TMPDIR"
+  export CLAUDE_CODE_TMPDIR=$CLAUDE_TMPDIR TMPDIR=$CLAUDE_TMPDIR
+fi
 if [ ! -f runs/agent/salon_target.npz ]; then        # the demo's length map + 30 mm, as its salon cuts aimed at
   mkdir -p runs/agent
   OPENBLAS_NUM_THREADS=1 .venv/bin/python - <<'PY'

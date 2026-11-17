@@ -3,9 +3,11 @@
 #   bash examples/agent/agent_restyle.sh <slurm job id or ""> <model> <mode: restyle | restyle_judge> <runs> [budget USD] \
 #       [trim cap mm, 0 = none] [tag]
 # Runs land in runs/agent/<model>_<mode><tag>_<k>. Needs runs/agent/restyle_prep (python -m hair_ops.agent.restyle_env
-# prepare ...). claude is started the way ~/.bashrc does it: through the `clagent` hard link (processes named `claude`
-# get killed on this login node), with only the HTTP proxy on 17895 and temp files under ~/opd_home/tmp. The tool
-# server gets software EGL so that `render` works on a CPU node.
+# prepare ...). The tool server gets software EGL so that `render` works on a CPU node.
+# Settings come from the environment, or from examples/agent/local.env (not tracked) if it exists:
+#   CLAUDE_BIN     the Claude Code executable (default: claude)
+#   CLAUDE_PROXY   an HTTP proxy for it (default: none)
+#   CLAUDE_TMPDIR  its temp directory (default: unchanged)
 set -u
 cd "$(dirname "$0")/../.."
 JOB=${1-}; MODEL=${2-haiku}; MODE=${3-restyle}; RUNS=${4-3}; BUDGET=${5-5}; CAP=${6-0}; TAG=${7-}
@@ -14,12 +16,16 @@ PREFIX="$EGL"
 if [ -n "$JOB" ] && [ -n "$(squeue -h -j "$JOB" -t R 2>/dev/null)" ]; then
   PREFIX="srun --jobid=$JOB --overlap -N1 -n1 -c4 --gres=gpu:0 $EGL"
 fi
-native=$(readlink -f "$(type -P claude)")
-CLAUDE_BIN="$(dirname "$native")/clagent"
-[ "$native" -ef "$CLAUDE_BIN" ] || ln -f -- "$native" "$CLAUDE_BIN"
-unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
-export HTTP_PROXY=http://127.0.0.1:17895 HTTPS_PROXY=http://127.0.0.1:17895 http_proxy=http://127.0.0.1:17895 \
-       https_proxy=http://127.0.0.1:17895 ALL_PROXY= CLAUDE_CODE_TMPDIR="$HOME/opd_home/tmp" TMPDIR="$HOME/opd_home/tmp"
+[ -f examples/agent/local.env ] && . examples/agent/local.env
+CLAUDE_BIN=${CLAUDE_BIN:-claude}
+if [ -n "${CLAUDE_PROXY:-}" ]; then
+  unset ALL_PROXY all_proxy
+  export HTTP_PROXY=$CLAUDE_PROXY HTTPS_PROXY=$CLAUDE_PROXY http_proxy=$CLAUDE_PROXY https_proxy=$CLAUDE_PROXY
+fi
+if [ -n "${CLAUDE_TMPDIR:-}" ]; then
+  mkdir -p "$CLAUDE_TMPDIR"
+  export CLAUDE_CODE_TMPDIR=$CLAUDE_TMPDIR TMPDIR=$CLAUDE_TMPDIR
+fi
 R="把现在的长卷发通过剪发、烫发、定型和干剪修形，变得尽量接近目标短卷发。"
 for k in $(seq 1 "$RUNS"); do
   out=runs/agent/${MODEL}_${MODE}${TAG}_$k
