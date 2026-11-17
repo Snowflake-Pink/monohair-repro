@@ -2,6 +2,10 @@
 
     python -m hair_ops.agent.mcp_server --asset-config assets/x/asset.json --target target.npz --out runs/agent/s1 \\
         [--tools inspect_asset,inspect_target,edit_plan,evaluate_plan,finalize] [--max-plan-steps 1]
+    python -m hair_ops.agent.mcp_server --env restyle --prepared runs/agent/restyle_prep --out runs/agent/r1
+
+`--env length` (default) serves a PlanningSession (cuts to a length map); `--env restyle` a RestyleSession (cuts, perm,
+styling and dry trims towards a target hairstyle, see hair_ops.agent.restyle_env).
 
 The transport is newline-delimited JSON-RPC 2.0 on stdin/stdout; only the methods a tool client needs are served
 (initialize, ping, tools/list, tools/call). Every call still goes through PlanningSession.call, so budgets,
@@ -23,8 +27,11 @@ PROTOCOL = "2025-06-18"
 
 def parser():
     p = argparse.ArgumentParser(prog="python -m hair_ops.agent.mcp_server", description="剪发规划工具的 MCP 服务（stdio）")
-    p.add_argument("--asset-config", required=True)
-    p.add_argument("--target", required=True)
+    p.add_argument("--env", choices=["length", "restyle"], default="length")
+    p.add_argument("--asset-config", help="length")
+    p.add_argument("--target", help="length")
+    p.add_argument("--prepared", help="restyle：hair_ops.agent.restyle_env prepare 的输出目录")
+    p.add_argument("--eval-strands", type=int, default=40000, help="restyle：快速评估用的发丝数")
     p.add_argument("--out", required=True, help="会话目录（不能已存在）")
     p.add_argument("--root", default=".")
     p.add_argument("--request", default="")
@@ -32,20 +39,34 @@ def parser():
     p.add_argument("--sample-strands", type=int, default=4000)
     p.add_argument("--max-plan-steps", type=int, default=Limits.max_plan_steps)
     p.add_argument("--max-candidates", type=int, default=Limits.max_candidates)
-    p.add_argument("--max-tool-calls", type=int, default=Limits.max_tool_calls)
+    p.add_argument("--max-tool-calls", type=int, help="默认：length 40，restyle 90")
     p.add_argument("--client-label", default="", help="记进会话报告的调用方，例如 claude-code:haiku")
     return p
 
 
+def registry(env):
+    if env == "restyle":
+        from .restyle_env import TOOLS as RESTYLE_TOOLS
+        return RESTYLE_TOOLS
+    return TOOLS
+
+
 class Server:
     def __init__(self, args, names):
-        self.names, self.holder = names, {}
-        limits = Limits(max_tool_calls=args.max_tool_calls, max_candidates=args.max_candidates, max_plan_steps=args.max_plan_steps)
+        self.names, self.holder, self.tools = names, {}, registry(args.env)
+
+        def open_session():
+            if args.env == "restyle":
+                from .restyle_env import RestyleLimits, RestyleSession
+                return RestyleSession(args.prepared, args.out, request=args.request, eval_strands=args.eval_strands,
+                                      limits=RestyleLimits(max_tool_calls=args.max_tool_calls or RestyleLimits.max_tool_calls))
+            limits = Limits(max_tool_calls=args.max_tool_calls or Limits.max_tool_calls, max_candidates=args.max_candidates, max_plan_steps=args.max_plan_steps)
+            return PlanningSession(args.asset_config, args.target, args.out, root=args.root, request=args.request,
+                                   sample_strands=args.sample_strands, limits=limits)
 
         def load():
             try:
-                self.holder["session"] = PlanningSession(args.asset_config, args.target, args.out, root=args.root,
-                                                         request=args.request, sample_strands=args.sample_strands, limits=limits)
+                self.holder["session"] = open_session()
                 if args.client_label:                               # model turns happen in the client; only its name is known here
                     self.holder["session"].model_name = args.client_label
             except Exception as exc:                                    # reported on the first tool call
@@ -79,7 +100,7 @@ class Server:
         elif method == "ping":
             result = {}
         elif method == "tools/list":
-            result = {"tools": [{"name": n, "description": TOOLS[n][0]["description"], "inputSchema": TOOLS[n][0]["input_schema"]}
+            result = {"tools": [{"name": n, "description": self.tools[n][0]["description"], "inputSchema": self.tools[n][0]["input_schema"]}
                                 for n in self.names]}
         elif method == "tools/call":
             payload = self.call(params.get("name"), params.get("arguments") or {})
@@ -96,8 +117,9 @@ class Server:
 
 
 def serve(args, stdin, stdout):
-    names = [n for n in args.tools.split(",") if n] or list(TOOLS)
-    unknown = sorted(set(names) - set(TOOLS))
+    tools = registry(args.env)
+    names = [n for n in args.tools.split(",") if n] or list(tools)
+    unknown = sorted(set(names) - set(tools))
     if unknown:
         raise ValueError(f"unknown tools: {', '.join(unknown)}")
     server = Server(args, names)

@@ -170,15 +170,12 @@ def head_field(state):
     return signed_distance_grid(Surface(v[used], inverse.reshape(-1, 3)), margin=.02, step=.003)
 
 
-def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8, trim_margin_mm=TRIM_MARGIN_MM, over_weight=25.,
-         log=print):
-    zones = zone_selections(state)
-    full = from_state(state, ids=valid_ids(state))
-    masks = {zone: selection_mask(full, zones[zone]) for zone, _ in ZONES}
+def zone_rods(style, ids, masks):
+    """Per perm zone: the rod (stock size, spiral pitch, exact size) whose settled curl has the target's curvature there.
 
-    # rods: each zone's target curvature (kept within a factor of the head's: zones with few long target strands read
-    # unreliably) and the head's helix steepness (reconstructed torsion is too noisy to read per zone)
-    curvature, torsion = style.curvature[full.ids], style.torsion[full.ids]
+    Each zone's target curvature is kept within a factor of the head's (zones with few long target strands read
+    unreliably); the helix steepness is the head's (reconstructed torsion is too noisy to read per zone)."""
+    curvature, torsion = style.curvature[ids], style.torsion[ids]
     head_kappa = float(np.median(curvature))
     steep = float(np.median(torsion / np.maximum(curvature, 1e-6)))
     record, rods = {"zones": {}, "helix_steepness": steep}, {}
@@ -193,38 +190,78 @@ def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8,
                                  "target_curl_radius_mm": r * 1000, "target_curl_pitch_mm": p * 1000, "rod_mm": stock, "rod_exact_mm": rod,
                                  "rod_pitch_mm": rods[zone][1], "setting": amount, "settled_radius_mm": settled_r * 1000,
                                  "settled_pitch_mm": settled_p * 1000}
-        log(f"  {label}: target curl r {r * 1000:.1f} mm, pitch {p * 1000:.0f} mm -> rod {stock} mm (exact {rod:.1f}), spiral pitch {rods[zone][1]:.0f} mm")
+    return rods, record
 
-    # direction: every strand's path along the target's flow, and where that path leaves the target's hair
-    began = time.time()
+
+def curl_shrink(rod_mm, pitch_mm, time_s=TIME_S):
+    """How much of a strand's length its settled curl keeps as reach (pitch over the length of one turn)."""
+    r, p, _ = ps.settled_helix(rod_mm, pitch_mm, time_s)
+    return (p / (2 * np.pi)) / np.hypot(r, p / (2 * np.pi))
+
+
+def styled_paths(target, full, field):
+    """Every strand's path along the target's flow, how far it may go, and where it leaves the target's hair volume."""
     flow, volume = styling.FlowField(target.points, target.offsets), styling.Volume(target.points)
     reach = np.minimum(full.length, REACH_M)
     paths, exit_at = styling.trace(full.roots, full.normals, reach, flow, head=field, volume=volume)
+    return paths, exit_at, reach
+
+
+def volume_lengths(exit_at, reach, length, shrink, margin_m=0.):
+    """The length to cut to: where the styled path leaves the target's volume, plus what the curl takes up (and a
+    margin). Where the target has no hair, a stubble. Returns (goal, strands too short to reach the volume's edge)."""
+    start = ROOT_PROTECT_MM / 1000
+    want = np.where(exit_at > start, start + (exit_at - start) / shrink, exit_at)
+    short = (exit_at >= reach - 1e-6) & (reach < REACH_M) | (length < want - .002)   # the strand ran out before the volume did
+    want = np.minimum(want, reach) + margin_m
+    return np.minimum(length, np.maximum(want, .002)), short
+
+
+def styled_elevation(paths, full):
+    """How steeply each styled path leaves the scalp, degrees above the scalp's tangent plane."""
+    lead = unit(np.asarray(paths[:, 5], float) - full.roots, [0, 0, -1.])
+    return np.degrees(np.arcsin(np.clip((lead * unit(full.normals, [0, 0, 1.])).sum(1), -1, 1)))
+
+
+def placement_for(angle):
+    return "on_base" if angle > 40 else "half_off_base" if angle > 20 else "off_base"
+
+
+def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8, trim_margin_mm=TRIM_MARGIN_MM, over_weight=25.,
+         log=print):
+    zones = zone_selections(state)
+    full = from_state(state, ids=valid_ids(state))
+    masks = {zone: selection_mask(full, zones[zone]) for zone, _ in ZONES}
+
+    rods, record = zone_rods(style, full.ids, masks)
+    for zone, label in ZONES:
+        z = record["zones"][zone]
+        log(f"  {label}: target curl r {z['target_curl_radius_mm']:.1f} mm, pitch {z['target_curl_pitch_mm']:.0f} mm -> rod "
+            f"{rods[zone][0]} mm (exact {rods[zone][2]:.1f}), spiral pitch {rods[zone][1]:.0f} mm")
+
+    # direction: every strand's path along the target's flow, and where that path leaves the target's hair
+    began = time.time()
+    paths, exit_at, reach = styled_paths(target, full, field)
     log(f"  styled paths for {full.count:,} strands in {time.time() - began:.0f}s; they leave the target's volume after "
         f"{np.median(exit_at) * 1000:.0f} mm (median)")
 
     # lengths: to the volume's edge, plus what the curl takes up
-    start = ROOT_PROTECT_MM / 1000
     shrink = np.ones(full.count)
     for zone, _ in ZONES:
-        r, p, _ = ps.settled_helix(*rods[zone][:2], TIME_S)
-        shrink[masks[zone]] = (p / (2 * np.pi)) / np.hypot(r, p / (2 * np.pi))
-    want = np.where(exit_at > start, start + (exit_at - start) / shrink, exit_at)
-    short = (exit_at >= reach - 1e-6) & (reach < REACH_M) | (full.length < want - .002)   # the strand ran out before the volume did
-    want = np.minimum(want, reach)
-    goal = np.minimum(full.length, np.maximum(want, .002))         # where the target has no hair: trimmed to a stubble
+        shrink[masks[zone]] = curl_shrink(*rods[zone][:2])
+    goal, short = volume_lengths(exit_at, reach, full.length, shrink)
+    want = np.where(exit_at > ROOT_PROTECT_MM / 1000, ROOT_PROTECT_MM / 1000 + (exit_at - ROOT_PROTECT_MM / 1000) / shrink, exit_at)
     record["lengths"] = {"exit_mm": dict(zip(("p10", "p50", "p90"), np.percentile(exit_at, [10, 50, 90]) * 1000)),
-                         "wanted_mm": dict(zip(("p10", "p50", "p90"), np.percentile(want, [10, 50, 90]) * 1000)),
+                         "wanted_mm": dict(zip(("p10", "p50", "p90"), np.percentile(np.minimum(want, reach), [10, 50, 90]) * 1000)),
                          "too_short_fraction": float(np.mean(short)),
                          "rule": "cut where the styled path leaves the target's hair volume, plus the length the curl takes up"}
 
     # placement: how steeply the styled hair leaves the scalp
-    lead = unit(paths[:, 5].astype(float) - full.roots, [0, 0, -1.])
-    elevation = np.degrees(np.arcsin(np.clip((lead * unit(full.normals, [0, 0, 1.])).sum(1), -1, 1)))
+    elevation = styled_elevation(paths, full)
     placement = {}
     for zone, _ in ZONES:
         angle = float(np.median(elevation[masks[zone]]))
-        placement[zone] = "on_base" if angle > 40 else "half_off_base" if angle > 20 else "off_base"
+        placement[zone] = placement_for(angle)
         record["zones"][zone].update({"placement": placement[zone], "styled_root_elevation_deg": angle})
 
     # cuts for the length map

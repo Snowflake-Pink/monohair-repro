@@ -26,14 +26,18 @@ import sys
 import time
 
 from .. import io
-from .prompts import DESIGN_INSTRUCTIONS, SYSTEM_INSTRUCTIONS
+from .prompts import DESIGN_INSTRUCTIONS, RESTYLE_INSTRUCTIONS, SYSTEM_INSTRUCTIONS
 
 MODES = {"design": (["inspect_asset", "inspect_target", "edit_plan", "evaluate_plan", "finalize"], DESIGN_INSTRUCTIONS),
-         "solver": (["inspect_asset", "inspect_target", "propose_plan", "edit_plan", "evaluate_plan", "finalize"], SYSTEM_INSTRUCTIONS)}
+         "solver": (["inspect_asset", "inspect_target", "propose_plan", "edit_plan", "evaluate_plan", "finalize"], SYSTEM_INSTRUCTIONS),
+         "restyle": (["inspect", "suggest_cut", "preview_cut", "add_cut", "suggest_perm", "set_perm", "set_styling", "add_trim",
+                      "undo", "evaluate", "finalize"], RESTYLE_INSTRUCTIONS)}
 SERVER = "hair"
 
 
-def task_prompt(request, max_steps):
+def task_prompt(request, max_steps, mode="design"):
+    if mode == "restyle":
+        return f"任务：{request or '把现在的发型剪烫成目标发型。'}\n先 inspect，最后必须调用 finalize 定稿。"
     return (f"任务：{request or '把这顶头发剪成目标发型。'}\n方案最多 {max_steps} 步。先 inspect_asset 和 inspect_target，"
             f"最后必须调用 finalize 定稿。")
 
@@ -71,20 +75,26 @@ def run(args):
     root = Path(args.root).resolve()
     names, instructions = MODES[args.mode]
     label = f"claude-code:{args.model}"
-    server = [*shlex.split(args.server_prefix), sys.executable, "-m", "hair_ops.agent.mcp_server",
-              "--asset-config", str((root / args.asset_config).resolve()), "--target", str(Path(args.target).resolve()),
-              "--out", str(out / "session"), "--root", str(root), "--request", args.request, "--tools", ",".join(names),
-              "--sample-strands", str(args.sample_strands), "--max-plan-steps", str(args.max_plan_steps),
-              "--max-candidates", str(args.max_candidates), "--max-tool-calls", str(args.max_tool_calls), "--client-label", label]
+    server = [*shlex.split(args.server_prefix), sys.executable, "-m", "hair_ops.agent.mcp_server", "--out", str(out / "session"),
+              "--root", str(root), "--request", args.request, "--tools", ",".join(names), "--client-label", label]
+    if args.mode == "restyle":
+        server += ["--env", "restyle", "--prepared", str(Path(args.prepared).resolve())]
+        if args.max_tool_calls:
+            server += ["--max-tool-calls", str(args.max_tool_calls)]
+    else:
+        server += ["--asset-config", str((root / args.asset_config).resolve()), "--target", str(Path(args.target).resolve()),
+                   "--sample-strands", str(args.sample_strands), "--max-plan-steps", str(args.max_plan_steps),
+                   "--max-candidates", str(args.max_candidates), "--max-tool-calls", str(args.max_tool_calls or 40)]
     io.save_json(out / "mcp.json", {"mcpServers": {SERVER: {"type": "stdio", "command": server[0], "args": server[1:],
                                                              "env": {"OPENBLAS_NUM_THREADS": "1", "PYTHONPATH": str(root)}}}})
-    command = [args.claude, "-p", task_prompt(args.request, args.max_plan_steps), "--model", args.model, "--tools", "",
+    command = [args.claude, "-p", task_prompt(args.request, args.max_plan_steps, args.mode), "--model", args.model, "--tools", "",
                "--mcp-config", str(out / "mcp.json"), "--strict-mcp-config", "--allowedTools", f"mcp__{SERVER}",
                "--append-system-prompt", instructions, "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
     if args.max_budget_usd:
         command += ["--max-budget-usd", str(args.max_budget_usd)]
     # a standalone headless session at the model's default effort, not a child of a surrounding Claude Code session
     environment = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_EFFORT", "CLAUDE_CODE_CHILD_SESSION")}
+    environment.setdefault("MCP_TOOL_TIMEOUT", "900000")         # finalize evaluates every strand: a few minutes
     io.save_json(out / "command.json", {"argv": command, "cwd": str(workspace)})
     began, exit_code = time.time(), None
     with (out / "transcript.jsonl").open("w") as stream, (out / "claude_stderr.log").open("w") as errors:
@@ -104,8 +114,9 @@ def run(args):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m hair_ops.agent.claude_code", description="用 Claude Code（claude -p）作为 Agent 的操作环境")
-    p.add_argument("--asset-config", required=True)
-    p.add_argument("--target", required=True, help="长度图 .npz、结果目录、.hair 或方案 .json")
+    p.add_argument("--asset-config", help="design / solver")
+    p.add_argument("--target", help="design / solver：长度图 .npz、结果目录、.hair 或方案 .json")
+    p.add_argument("--prepared", help="restyle：hair_ops.agent.restyle_env prepare 的输出目录")
     p.add_argument("--out", required=True, help="本次运行的目录（不能已存在）")
     p.add_argument("--root", default=".")
     p.add_argument("--model", default="haiku", help="Claude Code 的模型名或别名")
@@ -113,17 +124,21 @@ def main(argv=None):
     p.add_argument("--request", default="")
     p.add_argument("--max-plan-steps", type=int, default=12)
     p.add_argument("--max-candidates", type=int, default=12)
-    p.add_argument("--max-tool-calls", type=int, default=40)
+    p.add_argument("--max-tool-calls", type=int, default=0, help="默认：design / solver 40，restyle 90")
     p.add_argument("--sample-strands", type=int, default=4000)
     p.add_argument("--server-prefix", default="", help="启动工具服务的前缀命令，例如 srun ...")
     p.add_argument("--claude", default="claude")
     p.add_argument("--timeout", type=float, default=1800.)
     p.add_argument("--max-budget-usd", type=float, default=0.)
     args = p.parse_args(argv)
+    if args.mode == "restyle" and not args.prepared:
+        p.error("restyle 需要 --prepared")
+    if args.mode != "restyle" and not (args.asset_config and args.target):
+        p.error("design / solver 需要 --asset-config 和 --target")
     record = run(args)
     session = record["session"] or {}
     print(json.dumps({k: record[k] for k in ("model_alias", "models", "mode", "exit_code", "num_turns", "tool_uses", "cost_usd", "wall_seconds")}
-                     | {"status": session.get("status"), "final_candidate": session.get("final_candidate"),
+                     | {"status": session.get("status"), "final_candidate": session.get("final_candidate"), "final": session.get("final"),
                         "final_metrics": {k: round(v, 4) for k, v in (session.get("final_metrics") or {}).items() if isinstance(v, float)}},
                      ensure_ascii=False, indent=1))
     return 0 if session.get("status") == "finalized" else 1
