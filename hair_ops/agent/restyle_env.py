@@ -603,7 +603,7 @@ def evaluate(session, args):
         values = [curl_of(shapes[i])[0] for i in pick]
         out["curl_curvature_per_m"] = {"result_median": _r(np.nanmedian(values)), "target_median": _r(s.target_curvature)}
     out["notes"] = {"diff": "hemline diff > 0：这个方位的发尾比目标高（偏短）；width diff > 0：比目标宽",
-                    "sample": "快速评估只用一部分发丝，IoU 比全量评估略高（约 0.01）；finalize 用全部发丝"}
+                    "sample": "快速评估只用 4 万根发丝，IoU 比全量评估高约 0.01–0.02；以 finalize 的全量结果为准"}
     s.evaluated_version = s.version
     return out
 
