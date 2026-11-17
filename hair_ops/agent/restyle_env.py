@@ -45,6 +45,9 @@ KIND_NAMES = {"cut": "剪发", "perm": "烫发", "style": "定型", "trim": "干
 ZONE_NAMES = [z for z, _ in rs.ZONES]
 PLACEMENTS = {"on_base": "压底（发根最蓬）", "half_off_base": "半压底", "off_base": "不压底（发根贴头皮）"}
 COORDINATES = "工作坐标：+X 为头的左侧，-Y 为脸朝向，+Z 向上；原点在头模底部中心，单位 mm"
+TRIM_CAP_MM = 30.                   # a dry trim shapes: all trims together take at most this much off a strand
+VIEWS = (("正面", 270., 6.), ("侧面", 180., 6.), ("背面", 90., 6.), ("顶面", 250., 72.))
+FONT = Path.home() / ".local/share/fonts/DroidSansFallbackFull.ttf"
 
 
 def prepare(asset_config, target_config, out, *, root=".", log=print):
@@ -97,7 +100,8 @@ def _r(x, k=1):
 
 
 class RestyleSession:
-    def __init__(self, prepared, out_dir, *, request="", limits=None, eval_strands=40000, cut_strands=4000, seed=11):
+    def __init__(self, prepared, out_dir, *, request="", limits=None, eval_strands=40000, cut_strands=4000, seed=11,
+                 trim_cap_mm=TRIM_CAP_MM, tools=None):
         self.prepared = Path(prepared).resolve()
         meta = io.read_json(self.prepared / "prepared.json")
         self.root, self.asset_config, self.target_config = Path(meta["root"]), meta["asset_config"], meta["target_config"]
@@ -106,6 +110,8 @@ class RestyleSession:
             raise FileExistsError(f"preserving existing output directory: {self.out}")
         (self.out / "trims").mkdir(parents=True)
         self.request, self.limits = request, limits or RestyleLimits()
+        self.trim_cap_mm, self.available = float(trim_cap_mm), set(tools or TOOLS)       # trim_cap_mm 0: no cap
+        self.renders, self._target_row = 0, None
         absolute = lambda path: str(path if Path(path).is_absolute() else self.root / path)    # the server may run elsewhere
         self.state = load_asset(absolute(self.asset_config), self.root)
         self.style = TargetStyle.load(self.prepared / "target_style.npz")
@@ -138,7 +144,8 @@ class RestyleSession:
         self.status, self.abort_reason, self.final = "running", None, None
         self.tool_calls, self.model_name, self._sequence, self._began = 0, None, 0, time.perf_counter()
         self.trace("session_start", prepared=str(self.prepared), request=request, limits=asdict(self.limits),
-                   eval_strands=int(self.eval.count), total_strands=int(self.full.count))
+                   eval_strands=int(self.eval.count), total_strands=int(self.full.count), trim_cap_mm=self.trim_cap_mm,
+                   tools=sorted(self.available))
         self.checkpoint()
 
     # ---- bookkeeping (as in PlanningSession) --------------------------------------------------------------
@@ -151,7 +158,8 @@ class RestyleSession:
     def report(self):
         return {"schema_version": "1.0", "kind": "restyle", "status": self.status, "abort_reason": self.abort_reason,
                 "request": self.request, "model": self.model_name, "tool_calls": self.tool_calls, "plan": self.plan_summary(),
-                "final": self.final, "elapsed_seconds": time.perf_counter() - self._began, "limits": asdict(self.limits)}
+                "final": self.final, "elapsed_seconds": time.perf_counter() - self._began, "limits": asdict(self.limits),
+                "trim_cap_mm": self.trim_cap_mm, "tools": sorted(self.available)}
 
     def checkpoint(self):
         io.save_json(self.out / "session.json", self.report())
@@ -275,6 +283,47 @@ class RestyleSession:
             shapes = rs.truncate(shapes, keep, final)
         return keep, final, shapes, axis
 
+    # ---- pictures ----------------------------------------------------------------------------------------------
+    def _row(self, config, label, strands=20000, size=(380, 430)):
+        """One labelled row of views of an asset (on this head)."""
+        from PIL import Image, ImageDraw, ImageFont
+        from ..film import scene as sc
+        from ..film.render import Renderer
+        state = load_asset(config, self.root)
+        scene = sc.build(state, {"operations": []}, strands=strands)
+        renderer = Renderer(scene, *size, supersample=2, shadow_size=1024)
+        tiles = []
+        try:
+            for name, azimuth, elevation in VIEWS:
+                renderer.camera = lambda t, a=azimuth, e=elevation: (a, e, scene.center, scene.radius)
+                tiles.append(renderer.render(0., keep=scene.sample.length, key=("view", name)))
+        finally:
+            renderer.ctx.release()
+        image = Image.fromarray(np.hstack(tiles))
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.truetype(str(FONT), 22) if FONT.exists() else ImageFont.load_default()
+        draw.text((12, 10), label, fill=(240, 240, 240), font=font)
+        for k, (name, _, _) in enumerate(VIEWS):
+            draw.text((k * size[0] + size[0] - 70, 10), name, fill=(200, 200, 200), font=font)
+        return np.asarray(image)
+
+    def target_row(self):
+        if self._target_row is None:
+            from ..target_style import target_strands
+            work = self.out / "renders"
+            work.mkdir(exist_ok=True)
+            config = self.target_config if Path(self.target_config).is_absolute() else self.root / self.target_config
+            points, offsets, _ = target_strands(config, self.root, self.style.target_to_source)
+            io.write_hair(work / "target.hair", points.astype(np.float32), offsets)
+            asset = dict(self.state.config)
+            for key, name in (("bust_path", "bust"), ("scalp_path", "scalp"), ("bust_texture_path", "bust_texture")):
+                if key in asset:
+                    asset[key] = str(Path(self.state.inputs[name]["path"]))
+            asset.update({"asset_id": "target_on_this_head", "hair_path": str((work / "target.hair").resolve())})
+            io.save_json(work / "target_asset.json", asset)
+            self._target_row = self._row(work / "target_asset.json", "目标")
+        return self._target_row
+
     # ---- reporting ---------------------------------------------------------------------------------------------
     def lengths_by_zone(self, keep, rows):
         ref = self.reference(rows)
@@ -331,6 +380,16 @@ class RestyleSession:
         return operation
 
 
+def rod_table():
+    """Settled curl for each stock rod (spiral pitch five times the diameter, 20-minute process): stylist's knowledge."""
+    rows = []
+    for rod in rs.ROD_SIZES_MM:
+        r, p, _ = ps.settled_helix(rod, 5 * rod, rs.TIME_S)
+        rows.append({"rod_mm": rod, "pitch_mm": 5 * rod, "settled_curl_radius_mm": _r(r * 1000), "settled_curl_pitch_mm": _r(p * 1000, 0),
+                     "length_kept_as_reach": _r(rs.curl_shrink(rod, 5 * rod), 2)})
+    return rows
+
+
 SOURCE = {"suggestion": {"type": "string", "pattern": "^s[0-9]{2}$", "description": "suggest_cut 返回的建议编号"},
           "operation": {"type": "object", "description": "一步完整的剪发操作，字段同 inspect 里的 example_operation，可加 selection"}}
 ZONE = {"enum": ZONE_NAMES}
@@ -355,19 +414,25 @@ def inspect(session, args):
             "total_strands": int(s.full.count), "evaluation_strands": int(s.eval.count), "coordinate_system": COORDINATES,
             "nose_height_mm": _r(s.state.nose_z * 1000, 0),
             "zones": zones,
-            "reference_note": "参考长度 = 头发顺着目标发流定型后，走出目标头发所占空间的位置，再加上卷会缩掉的长度（假设用 suggest_perm 的卷杠、按目标发流定型；"
-                              "你的烫发和定型决定提交后按你的决定重算）。原长比参考长度短的头发，剪烫后会比目标短（发量不够）。",
+            "reference_note": "参考长度 = 头发顺着目标发流定型后，走出目标头发所占空间的位置，再加上卷会缩掉的长度（烫发和定型还没决定时，按目标卷度推算的卷杠、"
+                              "按目标发流定型来算；你的决定提交后按你的决定重算）。原长比参考长度短的头发，剪烫后会比目标短（发量不够）。",
             "now_vs_target": before,
             "operations": {
                 "cut": {"tool": "add_cut（可先 suggest_cut / preview_cut）",
                         "techniques": [{"family": f.name, "name": f.label, "what": f.hint, "example_operation": f.example} for f in FAMILIES.values()],
                         "selection": "可加 selection 限定分区：regions（front/back/left/right）、root_height_mm [低, 高]、azimuth_deg [起, 止)，取交集；"
                                      "每步会自动保留至少 20 mm（min_keep_length_mm）"},
-                "perm": {"tool": "set_perm（可先 suggest_perm）", "zones": {k: n for k, n in rs.ZONES}, "rod_sizes_mm": list(rs.ROD_SIZES_MM),
+                "perm": {"tool": "set_perm" + ("（可先 suggest_perm）" if "suggest_perm" in s.available else "（没有卷杠建议：按目标卷度和下面的对照表自己选）"),
+                         "zones": {k: n for k, n in rs.ZONES}, "rod_sizes_mm": list(rs.ROD_SIZES_MM),
                          "pitch_mm": "10–100，螺旋卷的螺距", "placement": PLACEMENTS, "time_s": rs.TIME_S,
+                         "rod_table": rod_table(),
                          "note": "卷杠越细卷越紧；卷会让头发回缩，所以剪发时要按回缩多留"},
                 "style": {"tool": "set_styling", "what": "是否顺着目标发流吹干定型（不定型则头发按原来的走向垂下）"},
-                "trim": {"tool": "add_trim", "what": "干剪修形：把伸出目标头发体积的部分剪掉，可留余量（margin_mm）、限定分区"}},
+                "trim": {"tool": "add_trim", "what": "干剪修形：把伸出目标头发体积的部分剪掉，可留余量（margin_mm）、限定分区",
+                         "cap": (f"干剪只修形：每根发丝所有干剪合计最多剪掉 {s.trim_cap_mm:.0f} mm；超出的长度要在剪发阶段剪掉"
+                                 if s.trim_cap_mm > 0 else "不限")},
+                **({"render": {"tool": "render", "what": "当前方案的预测结果和目标的多视角渲染图（正面、侧面、背面、顶面）"}}
+                   if "render" in s.available else {})},
             "order": "剪发（可多步）→ 烫发（一次）→ 定型（一次）→ 干剪修形（可多步）；undo 撤销最后一步",
             "limits": asdict(s.limits)}
 
@@ -476,6 +541,11 @@ def add_trim(session, args):
     zones = args.get("zones", ZONE_NAMES)
     selected = np.isin(s.zone_of, [ZONE_NAMES.index(z) for z in zones])
     goal = s.reference(np.arange(s.full.count), margin_mm=margin, settled=True)
+    capped = np.zeros(s.full.count, bool)
+    if s.trim_cap_mm > 0:                                 # all trims together: at most the cap off what the cuts left
+        floor = keep_lengths(s.full, s.parts()[0]) - s.trim_cap_mm / 1000
+        capped = goal < floor
+        goal = np.maximum(goal, floor)
     lengths = np.ones(s.state.count)                      # 1 m: not cut
     lengths[s.full.ids[selected]] = goal[selected]
     name = f"trim_{len(trims) + 1}"
@@ -489,8 +559,27 @@ def add_trim(session, args):
     changed = after < before - 1e-9
     what = "剪到走出目标体积处" + (f"再多留 {margin:.0f} mm" if margin else "") + ("" if len(zones) == len(ZONE_NAMES) else "，只修 " + "、".join(dict(rs.ZONES)[z] for z in zones))
     s.commit({"kind": "trim", "operation": operation, "what": what, "margin_mm": margin, "zones": list(zones)})
+    rows = s.eval_rows
     return {"step": name, "what": what, "trimmed_fraction": _r(changed.mean(), 4),
-            "mean_removed_mm": _r((before - after)[changed].mean() * 1000) if changed.any() else 0.}
+            "mean_removed_mm": _r((before - after)[changed].mean() * 1000) if changed.any() else 0.,
+            "limited_by_cap_fraction": _r(np.mean(capped[rows] & selected[rows]), 4),
+            "note": f"limited_by_cap：这些发丝要剪的超过了干剪上限 {s.trim_cap_mm:.0f} mm，只剪了上限，剩下的仍然偏长（应在剪发阶段剪掉）"
+                    if s.trim_cap_mm > 0 else ""}
+
+
+@tool("render", "渲染当前方案的预测结果和目标（同一颗头上），正面、侧面、背面、顶面四个角度，上一行是结果，下一行是目标。每次约 20–40 秒。")
+def render(session, args):
+    from PIL import Image
+    s = session
+    keep, final, shapes, _ = s.predict(s.eval, s.eval_rows, s.eval_paths)
+    s.renders += 1
+    work = s.out / "renders" / f"r{s.renders:02d}"
+    work.mkdir(parents=True)
+    rs.write_result(s.state, s.eval, shapes, work, f"render_{s.renders}")
+    picture = np.vstack([s._row(work / "result_asset.json", "预测结果（当前方案）"), s.target_row()])
+    path = s.out / "renders" / f"render_{s.renders:02d}.jpg"
+    Image.fromarray(picture).save(path, quality=85)
+    return {"image": str(path), "plan": s.plan_summary(), "rows": ["预测结果（当前方案）", "目标"], "views": [v[0] for v in VIEWS]}
 
 
 @tool("undo", "撤销最后提交的一步（剪发、烫发、定型或干剪）。")
@@ -558,6 +647,7 @@ def finalize(session, args):
               "planning": {"zones": zones, "cut_fit": {"steps": [{"id": op["id"], "changed_strands": r["changed_strands"],
                                                                   "mean_removed_mm": r["mean_removed_mm"]} for op, r in zip(cuts, records)]},
                            "agent": {"model": s.model_name, "tool_calls": s.tool_calls, "plan": s.plan_summary(), "summary": args["summary"],
+                                     "trim_cap_mm": s.trim_cap_mm, "tools": sorted(s.available), "renders": s.renders,
                                      "cut_sources": [a.get("source") for a in s.actions if a["kind"] == "cut"]}},
               "result": result, "without_styling": unstyled, "cut_only": cut_only, "before": before, "ceiling": ceiling,
               "seconds": round(time.time() - began, 1),

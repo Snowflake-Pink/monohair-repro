@@ -272,7 +272,7 @@ python -m hair_ops.agent.claude_code --asset-config assets/me_big_wavy1/asset.js
 ```bash
 python -m hair_ops.agent.restyle_env prepare --asset-config assets/me_big_wavy1/asset.json \
     --target assets/short_curly1/asset.json --out runs/agent/restyle_prep      # 一次性准备，约 3.5 分钟
-bash examples/agent/haiku_restyle.sh <作业号> 3                                  # 3 次 Haiku 规划
+bash examples/agent/agent_restyle.sh <作业号> haiku restyle 3                   # 3 次 Haiku 规划
 ```
 
 | 工具 | 作用 |

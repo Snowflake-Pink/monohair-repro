@@ -110,3 +110,53 @@ def test_mcp_server_serves_the_restyle_tools(prepared, tmp_path):
     replies = [json.loads(line) for line in out.getvalue().splitlines()]
     assert "set_perm" in [t["name"] for t in replies[0]["result"]["tools"]]
     assert not replies[1]["result"]["isError"]
+
+
+def test_dry_trims_together_take_at_most_the_cap(prepared):
+    from hair_ops.planner.forward import keep_lengths, use_length_maps
+    s = open_session(prepared, "s4", trim_cap_mm=5.)
+    assert s.call("set_styling", {"follow_target_flow": True})["ok"]
+    first = s.call("add_trim", {})
+    second = s.call("add_trim", {"margin_mm": 0})
+    assert first["ok"] and second["ok"] and first["limited_by_cap_fraction"] > 0
+    trims = s.parts()[3]
+    use_length_maps({"operations": trims}, s.out / "trims")
+    final = keep_lengths(s.full, trims, start=s.full.length)
+    assert (s.full.length - final).max() <= .005 + 1e-9                    # two trims, still 5 mm at most
+    assert "5 mm" in s.call("inspect")["operations"]["trim"]["cap"]
+
+
+def test_hidden_rod_suggestion_and_the_rod_table(prepared):
+    from hair_ops.agent.restyle_env import TOOLS
+    s = open_session(prepared, "s5", tools=[n for n in TOOLS if n != "suggest_perm"])
+    perm = s.call("inspect")["operations"]["perm"]
+    assert "没有卷杠建议" in perm["tool"] and len(perm["rod_table"]) >= 5
+    radii = [row["settled_curl_radius_mm"] for row in perm["rod_table"]]
+    assert radii == sorted(radii)                                          # bigger rods, looser curls
+
+
+def test_mcp_server_sends_pictures_as_images(tmp_path):
+    import base64
+    from hair_ops.agent import mcp_server
+    picture = tmp_path / "p.jpg"
+    picture.write_bytes(b"\xff\xd8\xff\xe0jpeg")
+    server = mcp_server.Server.__new__(mcp_server.Server)
+    server.names, server.tools = ["render"], {"render": ({"description": "", "input_schema": {}}, None)}
+    server.call = lambda name, arguments: {"ok": True, "image": str(picture), "views": ["正面"]}
+    reply = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "render", "arguments": {}}})
+    text, image = reply["result"]["content"]
+    assert "image" not in text["text"] and base64.b64decode(image["data"]) == picture.read_bytes() and image["mimeType"] == "image/jpeg"
+
+
+def test_render_shows_the_result_above_the_target(prepared):
+    pytest.importorskip("moderngl")
+    s = open_session(prepared, "s6")
+    try:
+        result = s.call("render")
+    except Exception as error:                                             # no usable OpenGL here
+        pytest.skip(f"no offscreen OpenGL: {error}")
+    if not result["ok"]:
+        pytest.skip(f"no offscreen OpenGL: {result['error']}")
+    from PIL import Image
+    picture = Image.open(result["image"])
+    assert picture.size[0] > picture.size[1] and result["views"] == ["正面", "侧面", "背面", "顶面"]

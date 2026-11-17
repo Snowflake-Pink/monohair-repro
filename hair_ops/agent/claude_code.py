@@ -26,17 +26,20 @@ import sys
 import time
 
 from .. import io
-from .prompts import DESIGN_INSTRUCTIONS, RESTYLE_INSTRUCTIONS, SYSTEM_INSTRUCTIONS
+from .prompts import DESIGN_INSTRUCTIONS, JUDGE_NOTE, RESTYLE_INSTRUCTIONS, SYSTEM_INSTRUCTIONS
 
 MODES = {"design": (["inspect_asset", "inspect_target", "edit_plan", "evaluate_plan", "finalize"], DESIGN_INSTRUCTIONS),
          "solver": (["inspect_asset", "inspect_target", "propose_plan", "edit_plan", "evaluate_plan", "finalize"], SYSTEM_INSTRUCTIONS),
          "restyle": (["inspect", "suggest_cut", "preview_cut", "add_cut", "suggest_perm", "set_perm", "set_styling", "add_trim",
-                      "undo", "evaluate", "finalize"], RESTYLE_INSTRUCTIONS)}
+                      "undo", "evaluate", "finalize"], RESTYLE_INSTRUCTIONS),
+         # the agent's own judgement: no rod suggestions, pictures of the predicted result
+         "restyle_judge": (["inspect", "suggest_cut", "preview_cut", "add_cut", "set_perm", "set_styling", "add_trim",
+                            "undo", "evaluate", "render", "finalize"], RESTYLE_INSTRUCTIONS + JUDGE_NOTE)}
 SERVER = "hair"
 
 
 def task_prompt(request, max_steps, mode="design"):
-    if mode == "restyle":
+    if mode.startswith("restyle"):
         return f"任务：{request or '把现在的发型剪烫成目标发型。'}\n先 inspect，最后必须调用 finalize 定稿。"
     return (f"任务：{request or '把这顶头发剪成目标发型。'}\n方案最多 {max_steps} 步。先 inspect_asset 和 inspect_target，"
             f"最后必须调用 finalize 定稿。")
@@ -77,8 +80,8 @@ def run(args):
     label = f"claude-code:{args.model}"
     server = [*shlex.split(args.server_prefix), sys.executable, "-m", "hair_ops.agent.mcp_server", "--out", str(out / "session"),
               "--root", str(root), "--request", args.request, "--tools", ",".join(names), "--client-label", label]
-    if args.mode == "restyle":
-        server += ["--env", "restyle", "--prepared", str(Path(args.prepared).resolve())]
+    if args.mode.startswith("restyle"):
+        server += ["--env", "restyle", "--prepared", str(Path(args.prepared).resolve()), "--trim-cap-mm", str(args.trim_cap_mm)]
         if args.max_tool_calls:
             server += ["--max-tool-calls", str(args.max_tool_calls)]
     else:
@@ -117,6 +120,7 @@ def main(argv=None):
     p.add_argument("--asset-config", help="design / solver")
     p.add_argument("--target", help="design / solver：长度图 .npz、结果目录、.hair 或方案 .json")
     p.add_argument("--prepared", help="restyle：hair_ops.agent.restyle_env prepare 的输出目录")
+    p.add_argument("--trim-cap-mm", type=float, default=30., help="restyle：干剪每根合计最多剪掉多少，0 为不限")
     p.add_argument("--out", required=True, help="本次运行的目录（不能已存在）")
     p.add_argument("--root", default=".")
     p.add_argument("--model", default="haiku", help="Claude Code 的模型名或别名")
@@ -131,9 +135,9 @@ def main(argv=None):
     p.add_argument("--timeout", type=float, default=1800.)
     p.add_argument("--max-budget-usd", type=float, default=0.)
     args = p.parse_args(argv)
-    if args.mode == "restyle" and not args.prepared:
+    if args.mode.startswith("restyle") and not args.prepared:
         p.error("restyle 需要 --prepared")
-    if args.mode != "restyle" and not (args.asset_config and args.target):
+    if not args.mode.startswith("restyle") and not (args.asset_config and args.target):
         p.error("design / solver 需要 --asset-config 和 --target")
     record = run(args)
     session = record["session"] or {}
