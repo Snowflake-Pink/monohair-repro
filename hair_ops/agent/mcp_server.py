@@ -34,7 +34,7 @@ def parser():
     p.add_argument("--target", help="length")
     p.add_argument("--prepared", help="restyle：hair_ops.agent.restyle_env prepare 的输出目录")
     p.add_argument("--eval-strands", type=int, default=40000, help="restyle：快速评估用的发丝数")
-    p.add_argument("--trim-cap-mm", type=float, default=30., help="restyle：干剪每根合计最多剪掉多少，0 为不限")
+    p.add_argument("--trim-cap-mm", type=float, default=0., help="restyle：干剪每根合计最多剪掉多少，0（默认）为不限")
     p.add_argument("--out", required=True, help="会话目录（不能已存在）")
     p.add_argument("--root", default=".")
     p.add_argument("--request", default="")

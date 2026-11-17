@@ -45,7 +45,7 @@ KIND_NAMES = {"cut": "剪发", "perm": "烫发", "style": "定型", "trim": "干
 ZONE_NAMES = [z for z, _ in rs.ZONES]
 PLACEMENTS = {"on_base": "压底（发根最蓬）", "half_off_base": "半压底", "off_base": "不压底（发根贴头皮）"}
 COORDINATES = "工作坐标：+X 为头的左侧，-Y 为脸朝向，+Z 向上；原点在头模底部中心，单位 mm"
-TRIM_CAP_MM = 30.                   # a dry trim shapes: all trims together take at most this much off a strand
+TRIM_CAP_MM = 0.                    # > 0: all dry trims together take at most this much off a strand (0: no cap)
 VIEWS = (("正面", 270., 6.), ("侧面", 180., 6.), ("背面", 90., 6.), ("顶面", 250., 72.))
 FONT = Path.home() / ".local/share/fonts/DroidSansFallbackFull.ttf"
 

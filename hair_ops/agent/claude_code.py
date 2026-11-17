@@ -120,7 +120,7 @@ def main(argv=None):
     p.add_argument("--asset-config", help="design / solver")
     p.add_argument("--target", help="design / solver：长度图 .npz、结果目录、.hair 或方案 .json")
     p.add_argument("--prepared", help="restyle：hair_ops.agent.restyle_env prepare 的输出目录")
-    p.add_argument("--trim-cap-mm", type=float, default=30., help="restyle：干剪每根合计最多剪掉多少，0 为不限")
+    p.add_argument("--trim-cap-mm", type=float, default=0., help="restyle：干剪每根合计最多剪掉多少，0（默认）为不限")
     p.add_argument("--out", required=True, help="本次运行的目录（不能已存在）")
     p.add_argument("--root", default=".")
     p.add_argument("--model", default="haiku", help="Claude Code 的模型名或别名")
