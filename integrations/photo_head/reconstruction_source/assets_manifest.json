@@ -1,0 +1,133 @@
+{
+  "repository": "cleardusk/3DDFA_V2",
+  "commit": "1b6c67601abffc1e9f248b291708aef0e43b55ae",
+  "files": [
+    {
+      "path": "configs/bfm_noneck_v3.pkl",
+      "sha": "7a44e1e29d658fc5d7303eb07cd820b23daab34a",
+      "size": 24393598,
+      "destination": "assets/bfm_noneck_v3.pkl"
+    },
+    {
+      "path": "configs/param_mean_std_62d_120x120.pkl",
+      "sha": "110c0f3eda9f7c610dd20a4ac96de848b76de443",
+      "size": 713,
+      "destination": "assets/param_mean_std_62d_120x120.pkl"
+    },
+    {
+      "path": "configs/tri.pkl",
+      "sha": "31b52dcfb1a823649a6157f784ce39304c96ca6d",
+      "size": 913040,
+      "destination": "assets/tri.pkl"
+    },
+    {
+      "path": "weights/mb1_120x120.pth",
+      "sha": "bb78e0cd616fa578febb725b4be3a3ddd546f6b4",
+      "size": 13755269,
+      "destination": "assets/mb1_120x120.pth"
+    },
+    {
+      "path": "FaceBoxes/weights/FaceBoxesProd.pth",
+      "sha": "89c411c20eb55668e224b04cba549687ea242b57",
+      "size": 4072492,
+      "destination": "assets/FaceBoxesProd.pth"
+    },
+    {
+      "path": "examples/inputs/JianzhuGuo.jpg",
+      "sha": "ca33a8ed641a2f0c268ea6948e79899070fab206",
+      "size": 64453,
+      "destination": "examples/sample.jpg"
+    },
+    {
+      "path": "models/mobilenet_v1.py",
+      "sha": "9c9baf5103865bfbe981db02d0f754469068c9f3",
+      "size": 5416,
+      "destination": "third_party/models/mobilenet_v1.py"
+    },
+    {
+      "path": "FaceBoxes/models/faceboxes.py",
+      "sha": "83ca7f0da1d0b3e5f04218d6b279e5e53b3a6505",
+      "size": 5407,
+      "destination": "third_party/FaceBoxes/models/faceboxes.py"
+    },
+    {
+      "path": "FaceBoxes/utils/prior_box.py",
+      "sha": "7410c811c7d269c3809727b4b4d7945a771dc473",
+      "size": 2148,
+      "destination": "third_party/FaceBoxes/utils/prior_box.py"
+    },
+    {
+      "path": "FaceBoxes/utils/config.py",
+      "sha": "20a29cc45de9729ae5c5ee4c23096e4716a71e42",
+      "size": 174,
+      "destination": "third_party/FaceBoxes/utils/config.py"
+    },
+    {
+      "path": "FaceBoxes/utils/box_utils.py",
+      "sha": "5009226842201f9c809d5640a0307b0f8d871f33",
+      "size": 10547,
+      "destination": "third_party/FaceBoxes/utils/box_utils.py"
+    },
+    {
+      "path": "LICENSE",
+      "sha": "5628d3cb4f066e2435b3d3e7fc1501eb8e4da304",
+      "size": 1212,
+      "destination": "third_party/3DDFA_V2_LICENSE"
+    },
+    {
+      "path": "bfm/readme.md",
+      "sha": "3a40fc41818f63045c3e03babbe4f1b9bfc2e3dd",
+      "size": 868,
+      "destination": "third_party/BFM_NOTICE.md"
+    },
+    {
+      "path": "examples/inputs/emma.jpg",
+      "sha": "224979ea33f781e337fd05c2d4a6870b97030b67",
+      "size": 758624,
+      "destination": "examples/sample2.jpg"
+    },
+    {
+      "path": "mediapipe-assets/portrait.jpg",
+      "url": "https://storage.googleapis.com/mediapipe-assets/portrait.jpg",
+      "sha": "8a290a969e1a608b5a1268b94d012ae8bb3aedbe",
+      "size": 176561,
+      "destination": "examples/portrait.jpg"
+    },
+    {
+      "path": "assets/data/head_template.obj",
+      "repository": "KeyuWu-CS/MonoHair",
+      "commit": "38c3bce7e881e13929656fc9b5038e119380d393",
+      "sha": "49c83e88c1bd6ba409f867ed717117293906e24d",
+      "size": 563358,
+      "destination": "assets/head_template.obj"
+    },
+    {
+      "path": "assets/data/scalp_mask.png",
+      "repository": "KeyuWu-CS/MonoHair",
+      "commit": "38c3bce7e881e13929656fc9b5038e119380d393",
+      "sha": "77a9ad64b94b70700eb82d5d4ad66174f3f1a94b",
+      "size": 27375,
+      "destination": "assets/scalp_mask.png"
+    },
+    {
+      "path": "LICENSE.txt",
+      "repository": "KeyuWu-CS/MonoHair",
+      "commit": "38c3bce7e881e13929656fc9b5038e119380d393",
+      "sha": "108b5f002fc31efe11d881de2cd05329ebe8cc37",
+      "size": 19333,
+      "destination": "third_party/MonoHair_LICENSE.txt"
+    },
+    {
+      "path": "configs/BFM_UV.mat",
+      "sha": "fa205443b62307647358facf6fd92b13166d0d86",
+      "size": 779401,
+      "destination": "assets/BFM_UV.mat"
+    },
+    {
+      "path": "configs/indices.npy",
+      "sha": "8dc0fbd5fcd3f46528ce0c8cb40fd5fa8432bed4",
+      "size": 153588,
+      "destination": "assets/indices.npy"
+    }
+  ]
+}

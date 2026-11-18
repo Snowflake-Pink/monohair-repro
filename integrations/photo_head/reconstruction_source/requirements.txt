@@ -1,0 +1,7 @@
+# Tested on Python 3.13 / Apple M4, CPU. No CUDA, Blender, compiler or API key needed.
+numpy>=2.0,<3
+scipy>=1.14,<2
+opencv-python>=4.10,<5
+Pillow>=11,<13
+torch>=2.6,<3
+certifi

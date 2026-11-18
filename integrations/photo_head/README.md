@@ -2,6 +2,10 @@
 
 本目录包含实际3D资产、配准结果和配套脚本，通过原有 `asset.json` 接口接入工作台。个人分支基于 `codex/diy-workbench@375bec2`；未修改工作台、剪烫染算子或上游 MonoHair。
 
+## 面部重建源码
+
+完整过程源码见 [reconstruction_source](reconstruction_source/SOURCE_DELIVERY.md)：包含单图重建、多照片纹理、三视频扫描、光头修复、导出与测试。运行方式及扫描脚本所需的原案例中间数据见该目录的交付说明。
+
 ## 拉取和启动
 
 模型以普通 Git 分卷压缩包保存在 `model_parts/`，每卷不超过45 MiB。在仓库根目录执行还原和文件校验：
