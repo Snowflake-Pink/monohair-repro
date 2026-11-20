@@ -1,0 +1,16 @@
+{
+  "source": "v0_0003.jpg",
+  "source_sha256": "5ca04d590c9daa520206005369e70c2a958a3618078c8b3c4bd0c116409ccec7",
+  "observed_detail_core_pixels": 13050,
+  "observed_brow_core_mae_0_255": 0.25170773818448755,
+  "changed_texture_pixels": 1298990,
+  "outside_planned_texture_unchanged": true,
+  "topology_and_uv_unchanged": true,
+  "geometry_changed_vertices": 1647,
+  "max_geometry_displacement": 0.005153631000000006,
+  "geometry_depth_only": true,
+  "outside_anatomical_repair_roi_geometry_unchanged": true,
+  "eye_nose_lip_texture_protection": true,
+  "empty_atlas_gutter_pixels": 6345,
+  "validation": "source photo fidelity and spatial invariance; visual review remains necessary"
+}

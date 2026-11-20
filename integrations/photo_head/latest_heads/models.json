@@ -1,0 +1,107 @@
+{
+  "schema_version": "1.0",
+  "published_date": "2026-11-20",
+  "cases": [
+    {
+      "case_id": "capture3073",
+      "revision": "Lip/scalp repair + observed eyebrows + paired original-video eyes",
+      "input_video_names": [
+        "IMG_3073.mov",
+        "IMG_3075.mov",
+        "IMG_3076.mov"
+      ],
+      "model_directory": "capture3073",
+      "main_model": "capture3073/head.glb",
+      "viewer": "capture3073/viewer.html",
+      "vertices": 34130,
+      "triangles": 66232,
+      "watertight": true,
+      "connected_components": 1,
+      "nonmanifold_edges": 0,
+      "scale": "assumed display scale; not measured",
+      "scalp": "estimated completion under photographed hair; not observed bald scan",
+      "obj_glb_texture_consistency": true,
+      "payload_sha256": {
+        "head.obj": "1d14d81bae640b1eea96b9efdec9c1dbf748acb4e2e7c95a017429ba15320298",
+        "head.mtl": "a69113d50eb92339b7866b6f8527af62c95b0c616dfaba4345a0d856ab5a46e9",
+        "head_texture.png": "91bd4d72a02a888882b1409497627eee68d791f8129d1f0f1a66d73c21b237f4",
+        "head.glb": "f908f2be36150492cadc6664a32ce11d1c2983f7aca0b759a7bd02524256dc55",
+        "scalp.obj": "cca65b4d01428721d1e9f450a545180f8e681147f75d8397274cdb0fb9dcac8e",
+        "scalp.glb": "dd256a0267606525b2869f8b8baa91944195be4afb70c8966dbb5d8a6d6223d7",
+        "source_mapping.npz": "6f47114d75945493eb25b4b19a5c8796836b0a5e9251cbb6eb28adcfc0e73d9b",
+        "viewer.html": "69ddd9ee6eed5ed5bbcfc483fa5fe477730b302c53b0ed59cb5d20e68b4a82a3",
+        "manifest.json": "6f72fbe8cc0fc62e8474bafff815e38641607dbf1a211ee19711c55d27726491",
+        "overview.jpg": "67af3a72c29fe8d0d37d6f876320ff955f5b721665a153f9c8802b1199a41318",
+        "overview_clay.jpg": "2ee2eced7600733150b9115a8892c0008e6c65907b114560e052e48b81060d08"
+      }
+    },
+    {
+      "case_id": "capture3069",
+      "revision": "Natural scalp transition + original-video open-eye restoration",
+      "input_video_names": [
+        "IMG_3069.mov",
+        "IMG_3070.mov",
+        "IMG_3071.mov"
+      ],
+      "model_directory": "capture3069",
+      "main_model": "capture3069/head.glb",
+      "viewer": "capture3069/viewer.html",
+      "vertices": 10385,
+      "triangles": 19494,
+      "watertight": true,
+      "connected_components": 1,
+      "nonmanifold_edges": 0,
+      "scale": "assumed display scale; not measured",
+      "scalp": "estimated completion under photographed hair; not observed bald scan",
+      "obj_glb_texture_consistency": true,
+      "payload_sha256": {
+        "head.obj": "c95ff3d4d2d5c0e380e1512f5bfda7ca2158dc3fe957514526a70da2743ae66d",
+        "head.mtl": "a69113d50eb92339b7866b6f8527af62c95b0c616dfaba4345a0d856ab5a46e9",
+        "head_texture.png": "9e9741f16cabea3e9399b564badc4c49e69b1dfb99251efabcc0bcb6316ee187",
+        "head.glb": "6ac131543f109e4103440841cc808fdead6c0566d8ccca98b1f975fd96270ebc",
+        "scalp.obj": "e891fb2f6a04ffb7050ce63bd102ae749eb5e68efa70bc26ee5fd2d09633c2a4",
+        "scalp.glb": "d485f954e7cc5192eac4ff5e8208d9b61c0e6d30b7f3ad07bc8cff70122d122a",
+        "source_mapping.npz": "1f5516f9c85a8c65dab1eccc2194e7fd5f70c474d29d66181a5fa5c02bbf064d",
+        "viewer.html": "a0ae1509947906549c0a4d0b9ceb6f72abc6b772a26c02478aed3f061c5cd1ef",
+        "manifest.json": "d9e209953ab7eeaed9822683ef01f8ef869844fbdf36b8d110ae956aa20e786d",
+        "overview.jpg": "deceb5c4954c80346b9f7835ddcadc057bdecb250dd9a41079130404a01bb861",
+        "overview_clay.jpg": "b89c32d168d85688613bf12d9094362b0b1d4ae510101f4ce1c4a6c442576ad1"
+      }
+    },
+    {
+      "case_id": "capture3065",
+      "revision": "Observed eyebrows + local forehead/scalp transition repair",
+      "input_video_names": [
+        "IMG_3065.mov",
+        "IMG_3066.mov",
+        "IMG_3068.mov"
+      ],
+      "model_directory": "capture3065",
+      "main_model": "capture3065/head.glb",
+      "viewer": "capture3065/viewer.html",
+      "vertices": 11841,
+      "triangles": 22488,
+      "watertight": true,
+      "connected_components": 1,
+      "nonmanifold_edges": 0,
+      "scale": "assumed display scale; not measured",
+      "scalp": "estimated completion under photographed hair; not observed bald scan",
+      "obj_glb_texture_consistency": true,
+      "payload_sha256": {
+        "head.obj": "8725c0b30e59f7f39a5200d6b0ef52a22170a4188ecb5ee11d383b79b94e60c8",
+        "head.mtl": "a69113d50eb92339b7866b6f8527af62c95b0c616dfaba4345a0d856ab5a46e9",
+        "head_texture.png": "2406759ac546640f356cfdb5ddb1bc42c3a8feec68f21c0f249a9b2a7f6ad12f",
+        "head.glb": "6f4526534a581fc176e1612c402ca83eda66d7a473c43a245235e58222ddd022",
+        "scalp.obj": "ce5bfc76b4d734313f84254f95e1487b2a44fc49b601234ed3d9dbcf49494b2e",
+        "scalp.glb": "d28b2f81ecd26f9edc58264cf7626745a77f8b0aabcfcd71082cf91933bb1328",
+        "source_mapping.npz": "b63b13e8b264ecc5da9aa369df7b056d8ff918312a124a7a2d9cf218d9b863c3",
+        "viewer.html": "8299fcc378a2db1d4b18acdabc14fa8f95005327fc6b0bb014a8e82be99d412f",
+        "manifest.json": "f5b647f16e873cd44637d0be67e0dd2e08cfa028d246951c8f5d95943448e860",
+        "overview.jpg": "76cd093e74202539583be04228b0af8ad561917a7420f429ae2e61318d6ba92d",
+        "overview_clay.jpg": "23ff258f84300eaa07485c2e3627ba59da2ecf18881abce6404d305c131ce984"
+      }
+    }
+  ],
+  "contains_raw_videos_or_frames": false,
+  "contains_hair_assets": false
+}
