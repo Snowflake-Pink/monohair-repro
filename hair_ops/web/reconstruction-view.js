@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {parseHeadGLB,reviewPose,reviewHairSegments} from './reconstruction-core.mjs';
-import {advanceClock} from './reconstruction-motion-core.mjs';
+import {advanceClock,sphericalObservation} from './reconstruction-motion-core.mjs';
 import {ReconstructionEffects} from './reconstruction-effects.js';
 import {gsap} from './reconstruction-motion.js';
 
@@ -23,8 +23,8 @@ export class ReconstructionView{
   this.renderer.setAnimationLoop(now=>{
    this.clock=advanceClock(this.clock,now,{active:this.active,hidden:document.hidden,paused:this.paused||this.stopped,reduced:this.reduced});
    if(!this.active||document.hidden)return;
-   this.tickTweens();const time=this.clock.time;
-   if(this.presentation&&!this.model&&!this.interacting){this.frames.rotation.y=Math.sin(time*.065)*.16;}
+   this.tickTweens();const time=this.clock.time;if(this.frameExitAt!==undefined&&time>=this.frameExitAt)this.clearFrames();
+   if(this.presentation&&!this.model&&!this.interacting){this.frames.rotation.y=time*.13;}
    this.effects?.update(time,{stage:this.stage,reveal:this.revealUniform?.value??0,inspecting:!this.presentation});
    if(this.effects)this.effects.setObservations(this.observations);
    this.controls.update();this.renderer.render(this.scene,this.camera);
@@ -42,17 +42,18 @@ export class ReconstructionView{
  addFrame(url,event={}){
   if(this.model||this.observations.length>=36||this.disposed)return;
   const index=this.frameCount++,video=[0,1,2].includes(event.video_index)?event.video_index:Math.floor(index/12)%3;
-  const local=event.ringIndex??this.observations.filter(m=>m.userData.video===video).length,a=(local/12*Math.PI*2)+video*.21;
-  const target=new THREE.Vector3(Math.sin(a)*.225,.018+video*.105,Math.cos(a)*.225);
-  const geometry=new THREE.PlaneGeometry(.055,.078),material=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,opacity:0});
-  const mesh=new THREE.Mesh(geometry,material);mesh.userData={video,url,ringIndex:local};mesh.position.set(-.32,.1+video*.06,.15);mesh.quaternion.copy(this.camera.quaternion);
-  const border=new THREE.Mesh(new THREE.PlaneGeometry(.059,.082),new THREE.MeshBasicMaterial({color:0xfdfdfe,side:THREE.DoubleSide}));border.position.z=-.0005;mesh.add(border);
+  const local=event.ringIndex??this.observations.filter(m=>m.userData.video===video).length,pose=sphericalObservation(video,local);
+  const target=new THREE.Vector3(...pose.position);
+  const geometry=new THREE.PlaneGeometry(.047,.067),material=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.FrontSide,transparent:true,depthWrite:false,opacity:0});
+  const mesh=new THREE.Mesh(geometry,material);mesh.userData={video,url,ringIndex:local};mesh.position.set(-.32,.1+video*.06,.15);mesh.rotation.set(-pose.latitude,pose.angle,0,'YXZ');
+  const border=new THREE.Mesh(new THREE.PlaneGeometry(.051,.071),new THREE.MeshBasicMaterial({color:0xfdfdfe,side:THREE.DoubleSide,transparent:true,depthWrite:false,opacity:0}));border.position.z=-.0005;mesh.add(border);
+  const backMaterial=material.clone(),back=new THREE.Mesh(new THREE.PlaneGeometry(.047,.067),backMaterial);back.position.z=-.001;back.rotation.y=Math.PI;mesh.add(back);this.animate(backMaterial,{opacity:.95},.6);this.animate(border.material,{opacity:.98},.6);
   this.frames.add(mesh);this.observations.push(mesh);this.animate(mesh.position,{x:target.x,y:target.y,z:target.z},.95);this.animate(material,{opacity:.95},.6);
   const generation=this.generation;
   new THREE.TextureLoader().load(url,texture=>{
    if(this.disposed||generation!==this.generation||mesh.userData.removed){texture.dispose();return;}
-   texture.colorSpace=THREE.SRGBColorSpace;material.map=texture;material.needsUpdate=true;
-   const aspect=texture.image.width/texture.image.height;mesh.scale.x=Math.min(1.65,aspect/(.055/.078));
+   texture.colorSpace=THREE.SRGBColorSpace;material.map=texture;backMaterial.map=texture;material.needsUpdate=true;backMaterial.needsUpdate=true;
+   const aspect=texture.image.width/texture.image.height;mesh.scale.x=Math.min(1.65,aspect/(.047/.067));
   },undefined,()=>{material.opacity=.2;});
  }
  syncFrames(samples,jobId){
@@ -60,7 +61,7 @@ export class ReconstructionView{
   const urls=new Set(samples.map(event=>'/reconstruction/'+jobId+'/'+event.artifact));
   this.observations=this.observations.filter(mesh=>{if(urls.has(mesh.userData.url))return true;mesh.userData.removed=true;this.frames.remove(mesh);this.disposeGroup(mesh);return false;});
   const existing=new Map(this.observations.map(m=>[m.userData.url,m])),indices=[0,0,0];
-  for(const event of samples){const ringIndex=indices[event.video_index]++,url='/reconstruction/'+jobId+'/'+event.artifact,mesh=existing.get(url);if(!mesh)this.addFrame(url,{...event,ringIndex});else if(mesh.userData.ringIndex!==ringIndex){const a=ringIndex/12*Math.PI*2+event.video_index*.21;this.animate(mesh.position,{x:Math.sin(a)*.225,y:.018+event.video_index*.105,z:Math.cos(a)*.225},.6);mesh.userData.ringIndex=ringIndex;}}
+  for(const event of samples){const ringIndex=indices[event.video_index]++,url='/reconstruction/'+jobId+'/'+event.artifact,mesh=existing.get(url);if(!mesh)this.addFrame(url,{...event,ringIndex});else if(mesh.userData.ringIndex!==ringIndex){const pose=sphericalObservation(event.video_index,ringIndex);this.animate(mesh.position,{x:pose.position[0],y:pose.position[1],z:pose.position[2]},.6);mesh.rotation.set(-pose.latitude,pose.angle,0,'YXZ');mesh.userData.ringIndex=ringIndex;}}
  }
  async load(url,{clay=false,preserveCamera=false,reveal=true}={}){
   const generation=++this.generation;this.clearHair();
@@ -70,7 +71,7 @@ export class ReconstructionView{
   const blob=URL.createObjectURL(new Blob([parsed.image],{type:'image/png'}));let texture;
   try{texture=await new THREE.TextureLoader().loadAsync(blob);}catch(error){geometry.dispose();throw error;}finally{URL.revokeObjectURL(blob);}
   if(this.generation!==generation||this.disposed){geometry.dispose();texture.dispose();return;}
-  this.finishTweens();this.clearFrames();this.clearModel();texture.colorSpace=THREE.SRGBColorSpace;texture.flipY=false;
+  this.finishTweens();this.clearModel();texture.colorSpace=THREE.SRGBColorSpace;texture.flipY=false;
   geometry.computeBoundingBox();const center=geometry.boundingBox.getCenter(new THREE.Vector3()),size=geometry.boundingBox.getSize(new THREE.Vector3());
   this.modelCenter=center;this.modelSize=size;this.texture=texture;this.revealUniform={value:reveal&&!this.reduced?-.12:1.05};
   this.photo=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});this.clay=new THREE.MeshStandardMaterial({color:0xe0e1e3,roughness:.85,side:THREE.DoubleSide});
@@ -85,8 +86,9 @@ export class ReconstructionView{
   if(this.effects){this.effects.setModel(geometry,center,size);this.effects.setObservations([]);}
   if(!preserveCamera){this.controls.target.copy(center);this.camera.position.copy(center).add(new THREE.Vector3(.06,.025,Math.max(size.y,size.x)*2.45));}
   this.controls.update();if(reveal&&!this.reduced)this.animate(this.revealUniform,{value:1.05},1.8);
+  if(this.observations.length&&reveal&&!this.reduced&&!this.paused){this.frameExitAt=this.clock.time+1.8;this.animate(this.frames.scale,{x:1.1,y:1.1,z:1.1},1.6);this.frames.traverse(node=>{if(node.material)this.animate(node.material,{opacity:0},1.6);});}else this.clearFrames();
  }
- clearFrames(){this.disposeGroup(this.frames);this.frames.clear();this.observations=[];this.frames.rotation.set(0,0,0);this.frameCount=0;}
+ clearFrames(){this.disposeGroup(this.frames);this.frames.clear();this.observations=[];this.frames.rotation.set(0,0,0);this.frames.scale.setScalar(1);this.frameCount=0;this.frameExitAt=undefined;}
  clearModel(){if(this.model){this.scene.remove(this.model);this.model.geometry.dispose();this.photo?.dispose();this.clay?.dispose();this.texture?.dispose();this.model=null;}this.effects?.clearModel();}
  getPose(){return {position:this.camera.position.toArray(),target:this.controls.target.toArray()};}
  setPose(value){const pose=reviewPose(value);if(!pose)return false;this.camera.position.fromArray(pose.position);this.controls.target.fromArray(pose.target);this.controls.update();return true;}

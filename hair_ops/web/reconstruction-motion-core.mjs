@@ -49,3 +49,11 @@ export function sampleObservations(events,maximum=36){
  return result;
 }
 export const MOTION_STAGES=STAGES.map(([id])=>id);
+
+/** Ordered latitude bands on one sphere. Normals belong to the sphere, never the camera. */
+export function sphericalObservation(video,index){
+ const latitude=[0,.72,-.72][video]??0,angle=(index+(video===0?0:.5))/12*Math.PI*2;
+ const normal=[Math.sin(angle)*Math.cos(latitude),Math.sin(latitude),Math.cos(angle)*Math.cos(latitude)];
+ const center=[0,.135,0],radius=.245;
+ return {center,radius,normal,latitude,angle,position:normal.map((value,i)=>center[i]+radius*value)};
+}

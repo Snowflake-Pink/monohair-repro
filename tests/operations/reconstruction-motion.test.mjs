@@ -50,3 +50,19 @@ test('spatial observations sample all three source videos with bounded unique te
  assert.ok(sample.some(e=>e.artifact==='f99'));assert.ok(sample.some(e=>e.artifact==='f299'));
  assert.deepEqual(motion.sampleObservations([],36),[]);
 });
+
+test('observation cards occupy a sphere and face radially in different directions',()=>{
+ assert.equal(typeof motion.sphericalObservation,'function');
+ const poses=[];
+ for(let video=0;video<3;video++)for(let index=0;index<12;index++){
+  const pose=motion.sphericalObservation(video,index),delta=pose.position.map((p,i)=>p-pose.center[i]);
+  assert.ok(Math.abs(Math.hypot(...delta)-pose.radius)<1e-10);
+  assert.ok(Math.abs(Math.hypot(...pose.normal)-1)<1e-10);
+  assert.ok(delta.reduce((sum,p,i)=>sum+p*pose.normal[i],0)>pose.radius-.000001);
+  poses.push(pose);
+ }
+ assert.ok(poses[12].position[1]>poses[0].position[1]);
+ assert.ok(poses[24].position[1]<poses[0].position[1]);
+ assert.ok(poses[0].normal.reduce((sum,p,i)=>sum+p*poses[6].normal[i],0)<-.99);
+ assert.equal(new Set(poses.map(p=>p.position.map(n=>n.toFixed(5)).join(','))).size,36);
+});
