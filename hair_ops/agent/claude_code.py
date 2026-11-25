@@ -88,8 +88,12 @@ def run(args):
         server += ["--asset-config", str((root / args.asset_config).resolve()), "--target", str(Path(args.target).resolve()),
                    "--sample-strands", str(args.sample_strands), "--max-plan-steps", str(args.max_plan_steps),
                    "--max-candidates", str(args.max_candidates), "--max-tool-calls", str(args.max_tool_calls or 40)]
+    # Asset root may be a separate data directory. Import the tools from their
+    # actual installation while keeping --root pointed at the selected data.
+    code_root = str(Path(__file__).resolve().parents[2])
+    python_path = os.pathsep.join(filter(None, (code_root, os.environ.get("PYTHONPATH", ""))))
     io.save_json(out / "mcp.json", {"mcpServers": {SERVER: {"type": "stdio", "command": server[0], "args": server[1:],
-                                                             "env": {"OPENBLAS_NUM_THREADS": "1", "PYTHONPATH": str(root)}}}})
+                                                             "env": {"OPENBLAS_NUM_THREADS": "1", "PYTHONPATH": python_path}}}})
     command = [args.claude, "-p", task_prompt(args.request, args.max_plan_steps, args.mode), "--model", args.model, "--tools", "",
                "--mcp-config", str(out / "mcp.json"), "--strict-mcp-config", "--allowedTools", f"mcp__{SERVER}",
                "--append-system-prompt", instructions, "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
