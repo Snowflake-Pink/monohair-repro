@@ -1,0 +1,28 @@
+{
+  "name": "me_big_wavy1",
+  "hair": {
+    "asset": "assets/big_wavy1/asset.json",
+    "how": "头发重建：在 SenseCore 上用 MonoHair 重建 big_wavy1（scripts/monohair_acp.sh），或从 https://huggingface.co/PincoLi/monohair-repro 下载 reconstructions/big_wavy1，放到 assets/big_wavy1/。"
+  },
+  "head": {
+    "dir": "integrations/photo_head/outputs/me_anatomical_head",
+    "command": "python integrations/photo_head/restore_models.py",
+    "how": "头部重建：组员的视频扫描结果，随 codex/face-head-adapter 分支以分卷压缩包提供，运行 command 还原。"
+  },
+  "compose": {
+    "out": "assets/me_big_wavy1",
+    "registration": "estimated",
+    "seed": "integrations/photo_head/assets/registration_seed.json",
+    "body": true
+  },
+  "style": {
+    "plan": "examples/film/layered_lob.plan.json",
+    "script": "examples/film/layered_lob.script.json"
+  },
+  "film": {
+    "out": "runs/film/me_big_wavy1.mp4",
+    "strands": 80000,
+    "workers": 44,
+    "keep_frames": true
+  }
+}

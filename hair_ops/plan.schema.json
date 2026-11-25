@@ -735,6 +735,14 @@
               "calibration_file": {
                 "type": "string",
                 "minLength": 1
+              },
+              "base_placement": {
+                "enum": [
+                  "on_base",
+                  "half_off_base",
+                  "off_base"
+                ],
+                "description": "rod placement on its base section; sets the root lift of the settled-curl model (hair_ops.perm_shape), not the rest shape"
               }
             },
             "required": [

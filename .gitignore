@@ -34,3 +34,9 @@ __pycache__/
 !/docs/handover/evidence/*.jpg
 !/docs/handover/media/*.mp4
 !/docs/diy/evidence/*.jpg
+
+# Machine-specific settings of the agent example scripts.
+/examples/agent/local.env
+
+# Figures of the paper draft are part of the document.
+!/docs/paper/fig/*.jpg

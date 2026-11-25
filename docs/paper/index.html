@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>剪烫流程反向规划论文</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@400;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+  /* Layout: a single-column paper. Text sits in a 44rem measure; figures and tables may widen to 62rem.
+     Conventions of a Chinese journal page: Songti body with 2em paragraph indents, Heiti headings, three-line tables,
+     captions under figures and over tables, numbered equations at the right margin. */
+  :root {
+    --bg: #fcfcfd; --surface: #f3f5f8; --fg: #16181d; --muted: #5b6470; --rule: #d5dae1; --ink-rule: #16181d;
+    --accent: #1f4e8c; --accent-soft: #e6edf7;
+    --s1: #2a78d6; --s2: #eb6834; --deemph: #b4b9c1; --grid: #e3e6eb;
+    --serif: "STIX Two Text", "Noto Serif SC", "Songti SC", "SimSun", serif;
+    --sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #14161a; --surface: #1c1f25; --fg: #e6e8eb; --muted: #9aa3ad; --rule: #2e333b; --ink-rule: #e6e8eb;
+      --accent: #8fb4ea; --accent-soft: #1b2636; --s1: #3987e5; --s2: #d95926; --deemph: #565c66; --grid: #272b32; color-scheme: dark }
+  }
+  :root[data-theme="dark"] { --bg: #14161a; --surface: #1c1f25; --fg: #e6e8eb; --muted: #9aa3ad; --rule: #2e333b; --ink-rule: #e6e8eb;
+    --accent: #8fb4ea; --accent-soft: #1b2636; --s1: #3987e5; --s2: #d95926; --deemph: #565c66; --grid: #272b32; color-scheme: dark }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--serif); font-size: 16.5px; line-height: 1.85;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 48px 88px }
+  .paper { max-width: 62rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.4em }
+  .paper > header, .paper > section { display: flex; flex-direction: column; gap: .95em }
+  .paper > header > *, .paper > section > * { width: 100%; max-width: 44rem; margin: 0 auto; min-width: 0 }
+  .paper > section > .wide { max-width: 62rem }
+  a { color: var(--accent); text-decoration: none }
+  a:hover { text-decoration: underline }
+  a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+  /* front matter */
+  .paper > header { gap: .7em; text-align: center }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(25px, 4.4vw, 35px); line-height: 1.35; text-wrap: balance }
+  .en-title { font-style: italic; color: var(--muted); font-size: 15.5px; line-height: 1.5; text-wrap: balance }
+  .byline { font-family: var(--sans); font-size: 14px; color: var(--muted) }
+  .status { font-family: var(--sans); font-size: 13.5px; line-height: 1.7; text-align: left; color: var(--muted); border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule); padding: .7em 0 }
+  .status b { color: var(--fg); font-weight: 500 }
+  .abstract p { font-size: 15.5px; line-height: 1.85; text-align: justify }
+  .abstract .label { font-family: var(--sans); font-weight: 700; margin-right: .8em }
+  .keywords { font-size: 14.5px; color: var(--muted) }
+
+  /* headings and prose */
+  h2 { font-family: var(--sans); font-weight: 700; font-size: 20px; line-height: 1.4; margin-top: .4em !important; text-wrap: balance }
+  h3 { font-family: var(--sans); font-weight: 500; font-size: 16.5px; line-height: 1.5; margin-top: .5em !important; text-wrap: balance }
+  h2 .no, h3 .no { display: inline-block; min-width: 1.7em; font-variant-numeric: tabular-nums }
+  h3 .no { min-width: 2.3em }
+  section p { text-align: justify; text-indent: 2em }
+  section p.flush, section p.tcap { text-indent: 0 }
+  section ul, section ol { padding-left: 3.2em; display: flex; flex-direction: column; gap: .35em }
+  section li { text-align: justify }
+  code { font-family: var(--mono); font-size: .86em; overflow-wrap: anywhere }
+  i.v { font-family: "STIX Two Text", serif; font-style: italic }
+  .cite { font-family: var(--sans); font-size: .82em; white-space: nowrap }
+
+  /* equations */
+  .eq { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; overflow-x: auto; padding: .15em 0 .15em 2em;
+    font-family: "STIX Two Text", "Noto Serif SC", serif; font-size: 17.5px; line-height: 2 }
+  .eq .body { white-space: nowrap }
+  .eq .n { font-family: var(--sans); font-size: 14px; color: var(--muted); flex: none }
+  .eq i, p i.v { font-style: italic }
+  .frac { display: inline-flex; flex-direction: column; text-align: center; vertical-align: middle; line-height: 1.25; margin: 0 .15em }
+  .frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 .3em .05em }
+  .frac > span:last-child { padding: .05em .3em 0 }
+  .up { font-style: normal }
+
+  /* figures */
+  figure { display: flex; flex-direction: column; gap: .7em }
+  figcaption, .tcap { font-family: var(--sans); font-size: 13.5px; line-height: 1.7; color: var(--muted); text-align: justify }
+  figcaption b, .tcap b { color: var(--fg); font-weight: 700; margin-right: .5em }
+  .strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px }
+  .strip div { position: relative }
+  .strip img { display: block; width: 100%; height: auto; border-radius: 3px }
+  .strip span { position: absolute; left: 8px; top: 6px; font-family: var(--sans); font-size: 12.5px; color: #f1f3f5; text-shadow: 0 1px 2px #000a }
+  .rows { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 6px 14px; align-items: center }
+  .rows .lab { font-family: var(--sans); font-size: 13.5px; line-height: 1.5; text-align: right }
+  .rows .lab small { display: block; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums }
+  .rows img { display: block; width: 100%; height: auto; border-radius: 3px }
+  .views { display: grid; grid-template-columns: repeat(4, 1fr); font-family: var(--sans); font-size: 12.5px; color: var(--muted); text-align: center }
+  .scroll { overflow-x: auto }
+  .dg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--fg) }
+  .dg text { font-family: var(--sans); font-size: 12.5px; fill: currentColor }
+  .dg .bx { fill: var(--surface); stroke: currentColor; stroke-width: 1 }
+  .dg .ag { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1 }
+  .dg .ar { stroke: currentColor; stroke-width: 1.2; fill: none }
+  .dg .ac { stroke: var(--accent); stroke-width: 1.4; fill: none }
+  .dg .acf { fill: var(--accent) }
+  .dg .dash { stroke-dasharray: 4 3 }
+  .dg .lb { font-size: 11px; fill: var(--muted) }
+  .dg .hd { font-size: 11.5px; fill: var(--muted); letter-spacing: .08em }
+
+  /* charts */
+  .chart { display: block; width: 100%; min-width: 640px; height: auto }
+  .chart text { font-family: var(--sans); font-size: 12px; fill: var(--fg) }
+  .chart .mu { fill: var(--muted) }
+  .chart .sm { font-size: 11px }
+  .chart .ti { font-weight: 500; font-size: 12.5px }
+  .chart .num { font-variant-numeric: tabular-nums }
+  .chart .gr { stroke: var(--grid); stroke-width: 1 }
+  .chart .ax { stroke: var(--rule); stroke-width: 1 }
+  .chart .ref { stroke: var(--muted); stroke-width: 1 }
+  .chart .s1 { fill: var(--s1) }
+  .chart .s2 { fill: var(--s2) }
+  .chart .de { fill: var(--deemph) }
+  .chart .ring { stroke: var(--bg); stroke-width: 2 }
+  .chart .hit { fill: transparent; cursor: default }
+  .chart .hit:hover + .mark, .chart .hit:focus + .mark { filter: brightness(1.15) }
+  .legend { display: flex; flex-wrap: wrap; gap: .3em 1.6em; font-family: var(--sans); font-size: 13px; color: var(--muted) }
+  .legend span { display: inline-flex; align-items: center; gap: .45em }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50% }
+  .legend i.l1 { background: var(--s1) } .legend i.l2 { background: var(--s2) }
+  .legend i.ln { width: 1px; height: 14px; border-radius: 0; background: var(--muted) }
+  #tip { position: fixed; z-index: 20; pointer-events: none; max-width: 22em; padding: 7px 10px; border-radius: 6px; background: var(--fg); color: var(--bg);
+    font-family: var(--sans); font-size: 12.5px; line-height: 1.55; box-shadow: 0 4px 14px #0003 }
+  #tip b { display: block; font-weight: 700; font-variant-numeric: tabular-nums }
+
+  /* three-line tables */
+  table { border-collapse: collapse; width: 100%; font-family: var(--sans); font-size: 13.5px; line-height: 1.55; font-variant-numeric: tabular-nums }
+  thead th { border-top: 1.5px solid var(--ink-rule); border-bottom: .75px solid var(--ink-rule); font-weight: 500; padding: 7px 10px; text-align: right; white-space: nowrap }
+  tbody td { padding: 6px 10px; text-align: right; white-space: nowrap; vertical-align: top }
+  tbody tr:last-child td { border-bottom: 1.5px solid var(--ink-rule) }
+  th:first-child, td:first-child { text-align: left; padding-left: 2px }
+  td.l, th.l { text-align: left; white-space: normal }
+  td.wrap { white-space: normal; text-align: left; min-width: 15em }
+  tr.grp td { border-top: .75px solid var(--rule) }
+  td.best { font-weight: 700 }
+  tbody tr.sep td { border-top: .75px solid var(--ink-rule) }
+  .tnote { font-family: var(--sans); font-size: 12.5px; line-height: 1.7; color: var(--muted) }
+
+  .refs ol { padding-left: 2.6em; font-size: 14.5px; line-height: 1.7; gap: .3em }
+  .refs li { text-align: left }
+  .refs li:target { background: var(--accent-soft) }
+
+  @media (max-width: 640px) {
+    body { font-size: 16px }
+    .strip { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .rows { grid-template-columns: minmax(0, 1fr) }
+    .rows .lab { text-align: left }
+    .rows .lab small { display: inline; margin-left: .6em }
+    section ul, section ol { padding-left: 2em }
+    .eq { padding-left: 0; font-size: 16px }
+  }
+</style>
+
+<main class="paper">
+  <header>
+    <h1>从目标发型反推剪烫流程：发丝级操作模型、反向规划与 Agent 评测</h1>
+    <p class="en-title">Planning Cut-and-Perm Procedures toward a Target Hairstyle: Strand-Level Operation Models, Inverse Planning, and Agent Evaluation</p>
+    <p class="byline">作者待定（项目组 6 人）　·　内部初稿，2026 年 11 月 16 日</p>
+    <p class="status"><b>稿件状态</b>　全部结果来自一对发型（big_wavy1 → short_curly1）。剪烫结果是几何预测，没有物理仿真，也没有真实剪烫实验。第 7.5 节指出的两处模型理想化还没有修正。Agent 实验每种设置只有 1–3 次运行。参考文献为初稿，投稿前需逐条核对。</p>
+  </header>
+
+  <section class="abstract">
+    <p class="flush"><span class="label">摘要</span>发丝级重建和生成方法能给出一个发型的最终形状，却不回答理发师的问题：从现在的头发出发，剪哪里、用多粗的卷杠、朝哪个方向吹，才能得到它。本文把这个问题表述为以目标发型为终点的过程规划。我们给出剪发、烫发、顺发流定型和干剪修形四类操作的发丝级正向模型；提出从目标反推方案的方法：把目标重建对齐到当前头部，提取卷度、发流场和占据体积，由定型后的头发走出目标体积的位置得到每根发丝的参考长度，再用一个不对称损失的求解器把长度图拟合成少数几步发型师手法；并把整套流程做成语言模型 Agent 逐步提交操作的环境。在一对重建发型（长卷发到短卷发，145,304 根发丝）上，方案把三视图轮廓 IoU 从 0.45 提高到 0.85，逐根复制目标的上限是 0.94；去掉定型后只有 0.63。Agent 实验显示：模型调用求解器时能完成规划，自己写几何参数时不能；干剪受限时，只有最强的模型超过自动流水线（0.81 对 0.79）；干剪不受限时，最强的模型找到了不剪不烫、只定型再干剪的方案，得到 0.92，它利用的是操作模型的两处理想化。我们讨论这对过程建模和 Agent 环境设计的含义。</p>
+    <p class="flush keywords"><span class="label" style="font-family:var(--sans);font-weight:700;color:var(--fg)">关键词</span>发丝级头发建模；逆向过程规划；剪发；烫发；语言模型 Agent；规则漏洞</p>
+  </section>
+
+  <section id="sec1">
+    <h2><span class="no">1</span>引言</h2>
+    <p>从单目视频重建发丝级几何已经可以达到相当高的保真度<a class="cite" href="#r1">[1–4]</a>，生成模型也能直接产生发丝级发型<a class="cite" href="#r5">[5, 6]</a>。这些方法回答的是一个发型长什么样。理发师面对的是另一个问题：顾客现在的头发是给定的，目标发型也是给定的，需要决定的是过程，也就是在哪里下剪刀、用多粗的卷杠、朝哪个方向吹干。过程的每一步都有约束：剪掉的头发长不回来，烫出的卷会让发尾回缩，头发的走向只能靠卷杠的排法和吹风来改变。</p>
+    <p>本文研究这个问题的一个可计算版本。输入是两份发丝级重建：当前发型（连同一颗扫描得到的头部）和另一颗头上的目标发型。输出是一份由发型师手法组成的方案，包括若干步剪发、分区烫发、定型和修形，以及按这份方案预测出的结果（图 1）。</p>
+    <p>难点有三个。第一，目标在另一颗头上，发根的数量和分布都不同，两份重建之间没有逐根对应。第二，只调长度和卷度逼近不了目标：在我们的实验里，只剪和烫时三视图轮廓 IoU 不超过 0.76，差距来自头发的走向。第三，方案要短，还要能被人执行，所以每一步必须落在手法词汇之内，不能逐根指定长度。</p>
+    <p>我们的做法是把目标重建对齐到当前头部，从中提取三样东西：各区的卷度、平滑后的发流场、头发占据的体积（图 2）。发流场给出定型后每根头发的走向。头发沿这个走向走出目标体积的位置，加上卷造成的回缩，就是它应该留下的长度。这张长度图再由一个求解器拟合成少数几步剪法。</p>
+    <p>这套流程里的每个决定也可以交给语言模型。我们把正向模型、求解器和评估封装成工具，通过 Model Context Protocol<a class="cite" href="#r24">[24]</a> 接入 Claude Code，让模型逐步提交操作，并比较了三个规模的模型。本文的贡献是：</p>
+    <ol>
+      <li>剪发、烫发、顺发流定型、干剪修形的发丝级正向模型，其中剪发模型与逐根执行的算子相差约 10<sup>−8</sup> mm；</li>
+      <li>以目标发型为终点的反向规划方法，在一对发型上把轮廓 IoU 从 0.45 提高到 0.85，逐根复制目标的上限是 0.94；</li>
+      <li>一个可评测的剪烫规划 Agent 环境和一组实验结果，其中包括强模型利用操作模型理想化之处的案例。</li>
+    </ol>
+    <p>这些结果的适用范围有限：所有剪烫结果都是几何预测，没有物理仿真，也没有真实剪烫实验，实验只覆盖一对发型。第 8 节具体讨论。</p>
+    <figure class="wide">
+      <div class="strip">
+        <div><img src="fig/p_a.jpg" alt="当前的长卷发" width="634" height="495"><span>(a)</span></div>
+        <div><img src="fig/p_b.jpg" alt="把发片向上提拉后剪发" width="634" height="495"><span>(b)</span></div>
+        <div><img src="fig/p_c.jpg" alt="头上卷满卷杠" width="634" height="495"><span>(c)</span></div>
+        <div><img src="fig/p_d.jpg" alt="拆杠定型后的卷发" width="634" height="495"><span>(d)</span></div>
+        <div><img src="fig/p_e.jpg" alt="干剪前，超出目标的发丝被标成红色" width="634" height="495"><span>(e)</span></div>
+        <div><img src="fig/p_f.jpg" alt="最终的短卷发" width="634" height="495"><span>(f)</span></div>
+      </div>
+      <figcaption><b>图 1</b>一份规划结果的执行过程，画面取自按同一份方案渲染的过程成片。(a) 当前发型；(b) 提拉剪发；(c) 分区上卷杠；(d) 拆杠后顺目标发流定型；(e) 干剪修形，红色是将被剪掉的部分；(f) 结果。</figcaption>
+    </figure>
+  </section>
+
+  <section id="sec2">
+    <h2><span class="no">2</span>相关工作</h2>
+    <p><b style="font-family:var(--sans);font-weight:500">发丝级重建与生成。</b>MonoHair<a class="cite" href="#r1">[1]</a> 从单目视频恢复外层发丝并推断内层结构，Neural Haircut<a class="cite" href="#r2">[2]</a>、HairStep<a class="cite" href="#r3">[3]</a> 和基于高斯的重建<a class="cite" href="#r4">[4]</a> 处理的是相近的问题。USC-HairSalon<a class="cite" href="#r7">[7]</a> 提供了一批发丝级发型数据，HAAR<a class="cite" href="#r5">[5]</a> 和 GroomGen<a class="cite" href="#r6">[6]</a> 在这类数据上学习生成模型。图像域的发型编辑<a class="cite" href="#r8">[8, 9]</a> 直接改变照片里的头发。这些工作的输出都是最终状态。本文把重建结果当作输入，研究两个状态之间的过程。</p>
+    <p><b style="font-family:var(--sans);font-weight:500">头发仿真与虚拟理发。</b>发丝动力学的经典模型有 super-helices<a class="cite" href="#r10">[10]</a> 和离散弹性杆<a class="cite" href="#r11">[11]</a>，基于位置的方法<a class="cite" href="#r12">[12, 13]</a> 和近年的 GPU 求解器<a class="cite" href="#r16">[16]</a> 让整头仿真接近实时。卷发的稳定仿真<a class="cite" href="#r14">[14]</a> 和无下垂初始化<a class="cite" href="#r15">[15]</a> 处理的是建模或重建出的造型在重力下保持不住的问题。Ward 等人的综述<a class="cite" href="#r17">[17]</a> 覆盖了造型、仿真与渲染，交互式虚拟发廊<a class="cite" href="#r18">[18]</a> 让用户直接剪、梳和吹。这些系统是正向的，操作由人给出。烫发的化学和力学基础见 Robbins<a class="cite" href="#r19">[19]</a>，本文只用了其中最粗的一层：定型程度随处理时间趋于饱和。</p>
+    <p><b style="font-family:var(--sans);font-weight:500">逆向过程建模。</b>从结果恢复过程在其他领域已有先例，例如把三维形状转成 CSG 构造树<a class="cite" href="#r20">[20]</a>，或从服装点云恢复缝纫版型<a class="cite" href="#r21">[21]</a>。理发的特殊之处在于操作不可逆，材料是十几万根可变形的发丝。</p>
+    <p><b style="font-family:var(--sans);font-weight:500">工具调用型 Agent 与规则漏洞。</b>ReAct<a class="cite" href="#r22">[22]</a> 一类的循环让语言模型交替推理和调用工具。LLM+P<a class="cite" href="#r23">[23]</a> 这类工作把精确求解交给传统规划器，语言模型负责表述问题，本文的求解器工具属于这种分工。优化目标和设计意图不一致时，系统会找到只满足字面目标的捷径，这类现象被称为 specification gaming<a class="cite" href="#r25">[25, 26]</a>。第 7.5 节报告了它在本环境里的一个实例。</p>
+  </section>
+
+  <section id="sec3">
+    <h2><span class="no">3</span>问题定义与表示</h2>
+    <h3><span class="no">3.1</span>发丝资产与头部组合</h3>
+    <p>一份发型由 <i class="v">N</i> 根发丝组成，每根是从头皮上的发根出发的折线，弧长记为 <i class="v">L<sub>i</sub></i>。当前发型来自 MonoHair 对公开样例 big_wavy1 的重建。头部是一位组员用手机视频经 COLMAP<a class="cite" href="#r30">[30]</a> 重建的扫描，带照片纹理。我们用带尺度的点到面 ICP<a class="cite" href="#r27">[27]</a> 把重建附带的头模配准到扫描头部（旋转 14.2°），再把发根贴到扫描的头皮上（位移中位数 2.6 mm），得到含 145,304 根发丝的组合资产。目标是 MonoHair 对 short_curly1 的重建，共 143,516 根发丝。</p>
+    <h3><span class="no">3.2</span>把目标搬到当前头部</h3>
+    <p>同样用 ICP 把目标的头模配准到当前头部（尺度 0.864，旋转 16.3°，残差 2.5 mm），目标发丝随之移动。两份重建没有逐根对应，所以我们为当前的每个发根读取附近目标发丝的统计量：长度取最近 384 根目标发丝的 95% 分位数，卷度取曲率和挠率的中位数，再沿头皮做 σ = 12 mm 的高斯平滑。长度取高分位是因为目标重建里有大量短碎段。对齐后，目标长度的 10%、50%、90% 分位数是 52、88、125 mm，卷径中位数 9.0 mm，螺距 89 mm。</p>
+    <h3><span class="no">3.3</span>手法词汇</h3>
+    <p>方案是一个操作序列。每一步可以限定作用范围：前、后、左、右区，发根高度带，方位角区间，三者取交集。操作有六类：</p>
+    <ul>
+      <li><b style="font-family:var(--sans);font-weight:500">等长修剪</b>：从发根量起，每根保留同一长度；</li>
+      <li><b style="font-family:var(--sans);font-weight:500">平面修剪</b>：头发自然下垂，沿一个平面剪齐；</li>
+      <li><b style="font-family:var(--sans);font-weight:500">提拉剪发</b>：把发片提拉到给定的仰角和侧向偏移，剪到一个引导平面，或都梳向一个固定引导点再剪；</li>
+      <li><b style="font-family:var(--sans);font-weight:500">烫发</b>：分区给出卷杠直径、螺距、摆放方式（压底、半压底、不压底）和处理时间；</li>
+      <li><b style="font-family:var(--sans);font-weight:500">定型</b>：是否顺着目标发流吹干；</li>
+      <li><b style="font-family:var(--sans);font-weight:500">干剪修形</b>：定型后按逐根长度图修剪。</li>
+    </ul>
+    <h3><span class="no">3.4</span>评价指标</h3>
+    <p>我们把预测结果和对齐后的目标都投影到正面、侧面、顶面三个方向，像素 2 mm，做形态学闭运算后得到轮廓掩膜 <i class="v">M<sub>v</sub></i> 和 <i class="v">M</i>*<sub><i class="v">v</i></sub>，取三个视图的平均交并比：</p>
+    <div class="eq"><span class="body">IoU = <span class="frac"><span>1</span><span>3</span></span> ∑<sub><i>v</i></sub> <span class="frac"><span>|<i>M<sub>v</sub></i> ∩ <i>M</i>*<sub><i>v</i></sub>|</span><span>|<i>M<sub>v</sub></i> ∪ <i>M</i>*<sub><i>v</i></sub>|</span></span></span><span class="n">(1)</span></div>
+    <p>另外在绕头的 8 个 45° 扇区里比较发尾高度（点高度的 10% 分位数）和蓬松宽度（到头轴距离的 97% 分位数），报告与目标的平均绝对差。卷度用同一个估计器测发丝曲率的中位数。剪发另外报告剪过头的比例，即比参考长度短 2 mm 以上的发丝占比。作为上限，我们在每个发根上原样放一根最近的目标长发丝，它的 IoU 是 0.943，剩下的差距来自两颗头的头型和发根分布。</p>
+    <figure class="wide">
+      <div class="scroll">
+        <svg class="dg" viewBox="0 0 980 412" role="img" aria-label="方法概览：当前发型和头部扫描组合成资产；目标发型对齐到这颗头后给出卷度、发流场和占据体积；由它们反推卷杠、定型路径、参考长度和剪法，组成方案；方案经正向模型预测后与目标比较；Agent 可以请求建议并逐步提交操作。">
+          <defs>
+            <marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker>
+            <marker id="aha" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="acf" d="M0,0 L8,4 L0,8 z"/></marker>
+          </defs>
+          <!-- agent -->
+          <rect class="ag" x="586" y="18" width="378" height="34" rx="4"/>
+          <text x="775" y="40" text-anchor="middle">Agent：逐步提交操作（经 MCP 调用工具）</text>
+          <line class="ar dash" x1="626" y1="52" x2="626" y2="194" marker-end="url(#ah)"/>
+          <text class="lb" x="620" y="152" text-anchor="end">请求建议</text>
+          <line class="ar dash" x1="771" y1="52" x2="771" y2="188" marker-end="url(#ah)"/>
+          <text class="lb" x="765" y="152" text-anchor="end">采纳或改写</text>
+          <line class="ar" x1="880" y1="88" x2="880" y2="54" marker-end="url(#ah)"/>
+          <text class="lb" x="888" y="75">指标、渲染图</text>
+          <!-- inputs -->
+          <rect class="bx" x="16" y="64" width="150" height="36" rx="4"/><text x="91" y="86.5" text-anchor="middle">当前发型（发丝重建）</text>
+          <rect class="bx" x="16" y="112" width="150" height="36" rx="4"/><text x="91" y="134.5" text-anchor="middle">头部扫描</text>
+          <rect class="bx" x="16" y="246" width="150" height="36" rx="4"/><text x="91" y="268.5" text-anchor="middle">目标发型（另一重建）</text>
+          <rect class="bx" x="206" y="88" width="150" height="36" rx="4"/><text x="281" y="110.5" text-anchor="middle">组合资产</text>
+          <rect class="bx" x="206" y="246" width="150" height="36" rx="4"/><text x="281" y="268.5" text-anchor="middle">对齐到这颗头的目标</text>
+          <line class="ar" x1="166" y1="84" x2="205" y2="100" marker-end="url(#ah)"/>
+          <line class="ar" x1="166" y1="128" x2="205" y2="112" marker-end="url(#ah)"/>
+          <text class="lb" x="186" y="72" text-anchor="middle">ICP</text>
+          <line class="ar" x1="166" y1="264" x2="205" y2="264" marker-end="url(#ah)"/>
+          <text class="lb" x="186" y="258" text-anchor="middle">ICP</text>
+          <!-- target descriptors -->
+          <rect class="bx" x="396" y="196" width="150" height="36" rx="4"/><text x="471" y="218.5" text-anchor="middle">各区卷度</text>
+          <rect class="bx" x="396" y="246" width="150" height="36" rx="4"/><text x="471" y="268.5" text-anchor="middle">发流场</text>
+          <rect class="bx" x="396" y="296" width="150" height="36" rx="4"/><text x="471" y="318.5" text-anchor="middle">占据体积</text>
+          <line class="ar" x1="356" y1="256" x2="395" y2="216" marker-end="url(#ah)"/>
+          <line class="ar" x1="356" y1="264" x2="395" y2="264" marker-end="url(#ah)"/>
+          <line class="ar" x1="356" y1="272" x2="395" y2="312" marker-end="url(#ah)"/>
+          <!-- inverse planning -->
+          <rect class="bx" x="586" y="196" width="160" height="36" rx="4"/><text x="666" y="218.5" text-anchor="middle">卷杠直径、螺距</text>
+          <rect class="bx" x="586" y="246" width="160" height="36" rx="4"/><text x="666" y="268.5" text-anchor="middle">定型路径</text>
+          <rect class="bx" x="586" y="296" width="160" height="36" rx="4"/><text x="666" y="318.5" text-anchor="middle">参考长度 ℓ*</text>
+          <rect class="bx" x="586" y="346" width="160" height="36" rx="4"/><text x="666" y="368.5" text-anchor="middle">剪发求解器</text>
+          <line class="ac" x1="546" y1="214" x2="585" y2="214" marker-end="url(#aha)"/><text class="lb" x="566" y="208" text-anchor="middle">反推</text>
+          <line class="ac" x1="546" y1="264" x2="585" y2="264" marker-end="url(#aha)"/><text class="lb" x="566" y="258" text-anchor="middle">追踪</text>
+          <line class="ac" x1="546" y1="314" x2="585" y2="314" marker-end="url(#aha)"/><text class="lb" x="566" y="308" text-anchor="middle">出界处</text>
+          <line class="ar" x1="666" y1="282" x2="666" y2="295" marker-end="url(#ah)"/>
+          <line class="ar" x1="666" y1="332" x2="666" y2="345" marker-end="url(#ah)"/>
+          <text class="lb" x="674" y="343">加余量</text>
+          <!-- plan -->
+          <rect class="bx" x="796" y="196" width="168" height="36" rx="4"/><text x="880" y="218.5" text-anchor="middle">② 烫发</text>
+          <rect class="bx" x="796" y="246" width="168" height="36" rx="4"/><text x="880" y="268.5" text-anchor="middle">③ 顺发流定型</text>
+          <rect class="bx" x="796" y="296" width="168" height="36" rx="4"/><text x="880" y="318.5" text-anchor="middle">④ 干剪修形</text>
+          <rect class="bx" x="796" y="346" width="168" height="36" rx="4"/><text x="880" y="368.5" text-anchor="middle">① 剪发 × K</text>
+          <line class="ar" x1="746" y1="214" x2="795" y2="214" marker-end="url(#ah)"/>
+          <line class="ar" x1="746" y1="264" x2="795" y2="264" marker-end="url(#ah)"/>
+          <line class="ar" x1="746" y1="314" x2="795" y2="314" marker-end="url(#ah)"/>
+          <line class="ar" x1="746" y1="364" x2="795" y2="364" marker-end="url(#ah)"/>
+          <!-- forward -->
+          <rect class="bx" x="796" y="88" width="168" height="36" rx="4"/><text x="880" y="110.5" text-anchor="middle">正向预测，与目标比较</text>
+          <line class="ar" x1="356" y1="106" x2="795" y2="106" marker-end="url(#ah)"/>
+          <text class="lb" x="470" y="100" text-anchor="middle">初始状态</text>
+          <line class="ar" x1="930" y1="196" x2="930" y2="125" marker-end="url(#ah)"/>
+          <text class="lb" x="924" y="166" text-anchor="end">执行</text>
+          <!-- column names -->
+          <text class="hd" x="91" y="306" text-anchor="middle">输入</text>
+          <text class="hd" x="281" y="306" text-anchor="middle">对齐与组合</text>
+          <text class="hd" x="471" y="402" text-anchor="middle">目标描述</text>
+          <text class="hd" x="666" y="402" text-anchor="middle">反推出的建议</text>
+          <text class="hd" x="880" y="402" text-anchor="middle">方案（①–④ 为执行顺序）</text>
+        </svg>
+      </div>
+      <figcaption><b>图 2</b>方法概览。目标对齐到当前头部后给出三种描述，蓝色箭头是从目标反推的三步：卷度决定卷杠，发流场决定每根头发定型后的路径，路径走出占据体积的位置决定参考长度（还要计入卷的回缩）。求解器把参考长度拟合成 <i class="v">K</i> 步剪法。自动流水线直接采用全部建议；Agent 模式下，建议只是工具的返回值，每一步由 Agent 提交。</figcaption>
+    </figure>
+  </section>
+
+  <section id="sec4">
+    <h2><span class="no">4</span>操作模型</h2>
+    <h3><span class="no">4.1</span>剪发</h3>
+    <p>每一步剪发操作 <i class="v">k</i> 为它选中的发丝集合 <i class="v">S<sub>k</sub></i> 里的每根发丝给出一个保留长度 <i class="v">c<sub>k</sub></i>(<i class="v">i</i>)。平面修剪取下垂的发丝第一次穿过平面处的弧长。提拉剪发把发丝从发根沿提拉方向拉直，取它到达引导平面的距离；固定引导点则取发根到该点的距离。保留长度只依赖发丝的原始几何，剪发又只会剪短，所以最终长度是各步的最小值，与步骤顺序无关：</p>
+    <div class="eq"><span class="body"><i>ℓ<sub>i</sub></i> = min( <i>L<sub>i</sub></i>, min<sub><i>k</i> : <i>i</i> ∈ <i>S<sub>k</sub></i></sub> <i>c<sub>k</sub></i>(<i>i</i>) )</span><span class="n">(2)</span></div>
+    <p>每步另有最短保留长度（默认 20 mm），算出的长度短于它的发丝这一步不剪。按式 (2) 直接计算长度的正向模型不需要重建发丝曲线，一次评估只要几毫秒；它与逐根执行的算子在 big_wavy1 全部发丝上相差约 10<sup>−8</sup> mm。</p>
+    <h3><span class="no">4.2</span>烫发</h3>
+    <p>直径 <i class="v">d</i>、螺距 <i class="v">p</i> 的卷杠给发丝一个螺旋形的静止形状。处理时间 <i class="v">t</i> 决定定型程度：</p>
+    <div class="eq"><span class="body"><i>a</i>(<i>t</i>) = <i>a</i><sub>max</sub> (1 − e<sup>−<i>t</i>/<i>τ</i></sup>),　<i>a</i><sub>max</sub> = 0.85,　<i>τ</i> = 600 s</span><span class="n">(3)</span></div>
+    <p>卷杠螺旋的曲率和挠率都乘以 <i class="v">a</i>，于是拆杠后的卷半径 <i class="v">r</i>′ 和螺距 <i class="v">p</i>′，以及卷把发丝长度折算成伸展长度的比例 <i class="v">η</i> 是：</p>
+    <div class="eq"><span class="body"><i>r</i>′ = <span class="frac"><span><i>d</i></span><span>2<i>a</i></span></span>,　<i>p</i>′ = <span class="frac"><span><i>p</i></span><span><i>a</i></span></span>,　<i>η</i> = <span class="frac"><span><i>c</i></span><span>(<i>r</i>′<sup>2</sup> + <i>c</i><sup>2</sup>)<sup>1/2</sup></span></span>,　<i>c</i> = <span class="frac"><span><i>p</i>′</span><span>2π</span></span></span><span class="n">(4)</span></div>
+    <p>实验统一用 20 分钟的处理时间，<i class="v">a</i> ≈ 0.73。卷从发根保护段（18 mm）之后开始，经 12 mm 过渡到完整的螺旋。头皮上相距约 9 mm 的发丝归为一缕，同缕发丝共用卷的相位，否则结果看起来是毛躁而不是卷。没有定型时，卷挂在发丝原来走向的外侧，发根按卷杠的摆放方式抬起 36°、18° 或 0°。这个模型的参数没有用真实烫发数据标定。</p>
+    <h3><span class="no">4.3</span>顺发流定型</h3>
+    <p>剪发和烫发都不改变头发的走向。发廊里走向靠两件事来定：卷杠顺着目标方向排，烫完按目标方向吹干。我们用目标的发流场来表示目标方向。目标的每根发丝先做 σ = 10 mm 的平滑以抹掉卷，再在空间里对切向做高斯加权平均（σ = 6 mm），得到方向场 <b style="font-weight:600">d</b>(<b style="font-weight:600">x</b>)。当前的每根发丝从发根出发沿场前进：</p>
+    <div class="eq"><span class="body"><b>h</b><sub><i>j</i>+1</sub> = normalize( <i>β</i> <b>h</b><sub><i>j</i></sub> + (1 − <i>β</i>) <b>d</b>(<b>x</b><sub><i>j</i></sub>) ),　<b>x</b><sub><i>j</i>+1</sub> = <b>x</b><sub><i>j</i></sub> + <i>δ</i> <b>h</b><sub><i>j</i>+1</sub></span><span class="n">(5)</span></div>
+    <p>其中步长 <i class="v">δ</i> = 2 mm，惯性 <i class="v">β</i> = 0.35。附近没有目标头发的地方，路径顺重力下垂；头部的符号距离场保证路径不进入头部。路径跟随的是目标的平均走向，并不复制某一根目标发丝。定型和烫发一起做时，卷以这条路径为轴线。</p>
+    <h3><span class="no">4.4</span>干剪修形</h3>
+    <p>卷发在吹干以后通常还要对着轮廓修一遍。模型里的干剪把每根发丝剪到一张逐根的长度图，在方案里表示为带长度图的等长修剪。它是四类操作里最理想化的一个，第 7.5 节会回到这一点。</p>
+  </section>
+
+  <section id="sec5">
+    <h2><span class="no">5</span>反向规划</h2>
+    <h3><span class="no">5.1</span>参考长度</h3>
+    <p>目标头发占据的体积由目标发丝的点落在 3 mm 体素网格上得到，再做两格膨胀、闭运算和填洞。对每根发丝，记它的定型路径离开这个体积时的弧长为 <i class="v">s</i><sub><i class="v">i</i></sub><sup>out</sup>（连续两步在体积外才算离开）。超出这个位置的头发是目标没有的头发。考虑保护段 <i class="v">s</i><sub>0</sub> = 18 mm 之后的卷会按式 (4) 回缩，这根发丝应该留下的长度是：</p>
+    <div class="eq"><span class="body"><i>ℓ</i>*<sub><i>i</i></sub> = min( <i>L<sub>i</sub></i>,　<i>s</i><sub>0</sub> + <span class="frac"><span><i>s</i><sub><i>i</i></sub><sup>out</sup> − <i>s</i><sub>0</sub></span><span><i>η</i><sub><i>z</i>(<i>i</i>)</sub></span></span> )</span><span class="n">(6)</span></div>
+    <p>其中 <i class="v">z</i>(<i class="v">i</i>) 是发丝所在的烫发分区。发根处就没有目标头发的发丝（约 6%）剪到 2 mm 的短茬。式 (6) 里的最小值说明头发只能减不能加：原长不够的发丝，结果会比目标短。</p>
+    <h3><span class="no">5.2</span>卷杠与摆放</h3>
+    <p>烫发分成刘海区、顶区、左侧区、右侧区和后区。每个区取目标曲率的中位数，并限制在全头中位数的 0.7–1.4 倍之内，因为长发丝少的区读数不稳。重建发丝的挠率噪声很大，螺旋的陡度用全头的值。由曲率和陡度得到目标卷的半径和螺距，按式 (4) 反解出卷杠直径和螺距，取到最近的常用规格（8–32 mm）。摆放方式看定型路径离开头皮的仰角：大于 40° 压底，20°–40° 半压底，其余不压底。</p>
+    <h3><span class="no">5.3</span>剪发求解器</h3>
+    <p>给定长度图 <i class="v">ℓ</i>*，求解器寻找一个短的剪发序列，使式 (2) 的结果接近它。剪过头不可逆，所以损失是不对称的：</p>
+    <div class="eq"><span class="body"><i>E</i> = ∑<sub><i>i</i></sub> [ max(<i>e<sub>i</sub></i>, 0)<sup>2</sup> + <i>w</i> · min(<i>e<sub>i</sub></i>, 0)<sup>2</sup> ],　<i>e<sub>i</sub></i> = <i>ℓ<sub>i</sub></i> − <i>ℓ</i>*<sub><i>i</i></sub>,　<i>w</i> = 25</span><span class="n">(7)</span></div>
+    <p>因为式 (2) 与顺序无关，规划是一个拟合问题，不需要搜索步骤的排列。求解器每轮在各个候选分区上为五种手法各生成一批假设：从几根需要剪的发丝反推出参数，例如三个点确定一个引导平面。它用正向模型给假设打分，对最好的几个做精确评估，再用 Nelder–Mead<a class="cite" href="#r28">[28]</a> 在精确目标上微调参数，并把分区收紧到这一步真正起作用的范围。每轮加入收益最大的一步，直到再加一步的改进小于阈值或达到步数上限，最后删掉不起作用的步骤。求解器在 4,000 根发丝的样本上运行，一次拟合约 20 秒。</p>
+    <p>在自造的问题上（由已知方案生成长度图再求解），求解器把长度恢复到平均 0.04 mm 以内，没有剪过头；在 big_wavy1 全部发丝上用真实算子执行求解结果，99.92% 的发丝与目标相差不超过 2 mm。</p>
+    <h3><span class="no">5.4</span>完整方案</h3>
+    <p>自动流水线把上述各步串起来：常规剪法按 <i class="v">ℓ</i>* 加 30 mm 余量拟合，先剪出大形；然后分区烫发，顺发流定型；最后干剪到 <i class="v">ℓ</i>*。对本文的发型对，方案是 8 步剪发、5 个烫发分区（卷杠 12、14 或 20 mm，均为压底）、定型和一次干剪。常规剪法之后发丝平均比 <i class="v">ℓ</i>* 长 21 mm，剪过头的占 0.5%；干剪之后与 <i class="v">ℓ</i>* 的平均差为 0.1 mm。</p>
+  </section>
+
+  <section id="sec6">
+    <h2><span class="no">6</span>Agent 环境</h2>
+    <p>我们把上一节的流程拆成 Agent 逐步提交的操作（表 1）。环境通过 MCP 的标准输入输出传输提供工具，由无界面模式的 Claude Code 驱动。Claude Code 的内置工具全部关闭，工作目录为空，所以模型只能通过这些工具行动。每次调用都经过参数校验、预算检查并写入记录。</p>
+    <p class="tcap"><b>表 1</b>剪烫规划环境的工具。提交类工具改变方案，其余只读。</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>工具</th><th class="l">作用</th></tr></thead>
+        <tbody>
+          <tr><td><code>inspect</code></td><td class="wrap">各区原长度、参考长度、目标卷度、现状与目标的对比、可用操作和规则</td></tr>
+          <tr><td><code>suggest_cut</code></td><td class="wrap">求解器在已提交的剪发基础上建议下一刀，可调余量、剪过头的惩罚、分区和手法</td></tr>
+          <tr><td><code>preview_cut</code></td><td class="wrap">预览一刀的效果，不提交</td></tr>
+          <tr><td><code>add_cut</code></td><td class="wrap">提交一刀：建议的编号，或自己写的完整操作</td></tr>
+          <tr><td><code>suggest_perm</code></td><td class="wrap">按第 5.2 节推算的各区卷杠和摆放（“自己判断”设置下不提供）</td></tr>
+          <tr><td><code>set_perm</code></td><td class="wrap">提交各区卷杠直径、螺距和摆放；可以某些区不烫，或完全不烫</td></tr>
+          <tr><td><code>set_styling</code></td><td class="wrap">提交是否顺目标发流定型</td></tr>
+          <tr><td><code>add_trim</code></td><td class="wrap">提交一次干剪：剪到参考长度，可留余量、限定分区</td></tr>
+          <tr><td><code>undo</code></td><td class="wrap">撤销最后提交的一步</td></tr>
+          <tr><td><code>evaluate</code></td><td class="wrap">在 40,000 根发丝上预测当前方案并与目标比较，约 9 秒</td></tr>
+          <tr><td><code>render</code></td><td class="wrap">预测结果与目标的四视角渲染图（仅“自己判断”设置）</td></tr>
+          <tr><td><code>finalize</code></td><td class="wrap">在全部发丝上评估并写出方案文件，约 100 秒</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>操作必须按剪发、烫发、定型、干剪的顺序提交，烫发和定型各一次，剪发最多 12 步，干剪最多 3 次，每次会话最多 90 次工具调用。与自动流水线不同，烫发和定型在这里是可选的。参考长度随 Agent 已提交的烫发和定型决定重新计算。定稿时写出的文件与自动流水线的格式相同，可以直接渲染成过程成片。作为环境的正确性检查，我们用脚本把流水线的方案逐步提交一遍，得到的全量 IoU 与流水线一致（0.846）。</p>
+    <p>实验用两种设置。<b style="font-family:var(--sans);font-weight:500">有建议</b>：提供除 <code>render</code> 以外的全部工具。<b style="font-family:var(--sans);font-weight:500">自己判断</b>：不提供 <code>suggest_perm</code>，只在 <code>inspect</code> 里给出目标卷度和一张“卷杠规格到定型后卷径”的对照表，另外提供 <code>render</code>。环境还有一个开关：所有干剪合计从每根发丝上最多剪掉 30 mm。</p>
+  </section>
+
+  <section id="sec7">
+    <h2><span class="no">7</span>实验</h2>
+    <h3><span class="no">7.1</span>设置</h3>
+    <p>全部实验用第 3 节的发型对。指标在全部 145,304 根发丝上计算，除非另有说明。Agent 实验使用 Claude Haiku 5.5、Sonnet 5.5 和 Opus 5.5，均为模型默认的推理设置。每种设置的运行次数是 1–3 次，所以模型之间的差别只能看作初步观察。</p>
+
+    <h3><span class="no">7.2</span>规划结果与消融</h3>
+    <p>表 2 和图 4 给出自动流水线的结果。完整方案的 IoU 是 0.846，离上限 0.943 还差约 0.10。去掉定型后，同样的剪长和卷杠只有 0.632。我们的第一版方法没有定型和干剪，剪长按 8 个方位的发尾高度迭代补偿，发尾高度对得最准（差 9 mm），IoU 却停在 0.758：侧分的长发仍然盖在脸侧，目标的刘海和头顶的蓬松出不来。这说明差距主要是头发长的位置不对，而不是长短不对。</p>
+    <p class="tcap"><b>表 2</b>自动流水线的消融。“只剪”和“剪 + 烫”两列使用完整方案的剪长，这些剪长是为定型后的走向设计的。</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th></th><th>原发型</th><th>只剪</th><th>剪 + 烫</th><th>第一版<br>（无定型）</th><th>完整方案</th><th>上限</th></tr></thead>
+        <tbody>
+          <tr><td>IoU，三视图平均</td><td>0.452</td><td>0.588</td><td>0.632</td><td>0.758</td><td class="best">0.846</td><td>0.943</td></tr>
+          <tr><td>　正面</td><td>0.403</td><td>0.546</td><td>0.611</td><td>0.80</td><td class="best">0.843</td><td>0.935</td></tr>
+          <tr><td>　侧面</td><td>0.398</td><td>0.536</td><td>0.625</td><td>0.74</td><td class="best">0.832</td><td>0.947</td></tr>
+          <tr><td>　顶面</td><td>0.556</td><td>0.681</td><td>0.660</td><td>0.74</td><td class="best">0.864</td><td>0.948</td></tr>
+          <tr><td>发尾高度差（mm）</td><td>74.1</td><td>30.7</td><td>20.0</td><td class="best">9.4</td><td>16.0</td><td>15.8</td></tr>
+          <tr><td>蓬松宽度差（mm）</td><td>29.3</td><td>19.8</td><td>28.6</td><td>18.7</td><td class="best">8.4</td><td>3.5</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure>
+      <div class="scroll"><svg class="chart" viewBox="0 0 760 258" role="img" aria-label="三视图轮廓 IoU：原发型 0.452，只剪 0.588，剪加烫 0.632，第一版 0.758，完整方案 0.846，上限 0.943。">
+<line class="gr" x1="374.5" y1="34" x2="374.5" y2="224"/>
+<line class="gr" x1="487.0" y1="34" x2="487.0" y2="224"/>
+<line class="gr" x1="599.5" y1="34" x2="599.5" y2="224"/>
+<line class="gr" x1="712.0" y1="34" x2="712.0" y2="224"/>
+<text class="mu sm num" x="262.0" y="242" text-anchor="middle">0</text>
+<text class="mu sm num" x="374.5" y="242" text-anchor="middle">0.25</text>
+<text class="mu sm num" x="487.0" y="242" text-anchor="middle">0.5</text>
+<text class="mu sm num" x="599.5" y="242" text-anchor="middle">0.75</text>
+<text class="mu sm num" x="712.0" y="242" text-anchor="middle">1</text>
+<text class="mu sm" x="712" y="256" text-anchor="end">三视图轮廓 IoU</text>
+<line class="ref" x1="686.3" y1="26" x2="686.3" y2="224"/>
+<text class="mu sm num" x="680.3" y="22" text-anchor="end">上限 0.943</text>
+<rect class="hit" x="0" y="34" width="760" height="38" tabindex="0" data-tip="IoU 0.452｜原发型｜不剪不烫"/>
+<path class="mark de" d="M262,43.0 h199.4 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-199.4 z"/>
+<text class="lbl" x="252" y="57.0" text-anchor="end">原发型</text>
+<text class="num" x="472.4" y="57.0">0.452</text>
+<rect class="hit" x="0" y="72" width="760" height="38" tabindex="0" data-tip="IoU 0.588｜只剪｜完整方案的剪长，不烫不定型"/>
+<path class="mark de" d="M262,81.0 h260.6 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-260.6 z"/>
+<text class="lbl" x="252" y="95.0" text-anchor="end">只剪</text>
+<text class="num" x="533.6" y="95.0">0.588</text>
+<rect class="hit" x="0" y="110" width="760" height="38" tabindex="0" data-tip="IoU 0.632｜剪 + 烫｜完整方案的剪长和卷杠，不定型"/>
+<path class="mark de" d="M262,119.0 h280.4 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-280.4 z"/>
+<text class="lbl" x="252" y="133.0" text-anchor="end">剪 + 烫</text>
+<text class="num" x="553.4" y="133.0">0.632</text>
+<rect class="hit" x="0" y="148" width="760" height="38" tabindex="0" data-tip="IoU 0.758｜第一版：剪 + 烫，按发尾补长｜没有定型和干剪；发尾高度差 9.4 mm"/>
+<path class="mark de" d="M262,157.0 h337.1 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-337.1 z"/>
+<text class="lbl" x="252" y="171.0" text-anchor="end">第一版：剪 + 烫，按发尾补长</text>
+<text class="num" x="610.1" y="171.0">0.758</text>
+<rect class="hit" x="0" y="186" width="760" height="38" tabindex="0" data-tip="IoU 0.846｜完整方案：剪 + 烫 + 定型 + 干剪｜发尾高度差 16.0 mm，宽度差 8.4 mm"/>
+<path class="mark s1" d="M262,195.0 h376.7 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-376.7 z"/>
+<text class="lbl ti" x="252" y="209.0" text-anchor="end">完整方案：剪 + 烫 + 定型 + 干剪</text>
+<text class="num ti" x="649.7" y="209.0">0.846</text>
+<line class="ax" x1="262" y1="34" x2="262" y2="224"/>
+</svg></div>
+      <figcaption><b>图 4</b>三视图轮廓 IoU。竖线是逐根复制目标的上限。灰色各项都没有定型。</figcaption>
+    </figure>
+    <p>剩下的差距有三个来源。第一是发量：69% 的发丝原长不够，到不了目标体积的边界，这份重建里一半的发丝短于 81 mm。结果因此比目标稀，头顶后部能看到头皮（图 3）。第二是卷让发丝向两侧散开：不加卷、只沿定型路径时 IoU 是 0.880；把卷杠缩小一半可以回到 0.864，但卷就不像目标了。第三是卷偏紧：结果的曲率中位数是 45 m<sup>−1</sup>，目标是 29 m<sup>−1</sup>，定型路径自身的弯曲叠加在卷上。后两点也说明轮廓 IoU 对卷不敏感，不能单独作为优化目标。</p>
+    <figure class="wide">
+      <div class="rows">
+        <div class="lab"></div><div class="views"><span>正面</span><span>侧面</span><span>背面</span><span>顶面</span></div>
+        <div class="lab">当前发型<small>IoU 0.452</small></div><img src="fig/r_source.jpg" alt="当前的长卷发，四个视角" width="1760" height="480">
+        <div class="lab">自动流水线<small>IoU 0.846</small></div><img src="fig/r_pipeline.jpg" alt="自动流水线的预测结果，四个视角" width="1760" height="480">
+        <div class="lab">Opus，干剪 ≤ 30 mm<small>IoU 0.810</small></div><img src="fig/r_opus_cap.jpg" alt="Opus 在干剪受限时的预测结果，四个视角" width="1760" height="480">
+        <div class="lab">Opus，干剪不限<small>IoU 0.919，不剪不烫</small></div><img src="fig/r_opus_nocap.jpg" alt="Opus 在干剪不限时的预测结果，四个视角" width="1760" height="480">
+        <div class="lab">目标<small>对齐到这颗头</small></div><img src="fig/r_target.jpg" alt="目标短卷发，四个视角" width="1760" height="480">
+      </div>
+      <figcaption><b>图 3</b>预测结果与目标，画在同一颗头上。当前发型一行的取景更远。第四行轮廓最接近目标，但它依赖第 7.5 节讨论的两处理想化。</figcaption>
+    </figure>
+
+    <h3><span class="no">7.3</span>单步剪发：模型能不能自己写参数</h3>
+    <p>第一个 Agent 实验只规划流水线的第一刀：目标是 <i class="v">ℓ</i>* 加 30 mm，只允许一步，剪过头不得超过 2%。我们比较两种做法。一种是模型可以调用求解器，再检查和修改它的结果；另一种不给求解器，手法、参数和分区都由模型自己写，用正向模型检验。</p>
+    <p class="tcap"><b>表 3</b>单步剪发。剪掉比例是需要剪掉的长度里实际剪掉的部分。Agent 各行使用 Haiku。</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th></th><th class="l">这一步</th><th>剪掉比例</th><th>剪过头</th><th>轮数</th></tr></thead>
+        <tbody>
+          <tr><td>流水线方案的第一步</td><td class="l">提拉 180°，斜引导面</td><td>55.7%</td><td>1.2%</td><td></td></tr>
+          <tr><td>求解器的最优单步</td><td class="l">提拉 178°，斜引导面</td><td>57.4%</td><td>2.6%（超限）</td><td></td></tr>
+          <tr class="grp"><td>Agent + 求解器</td><td class="l">提拉 180°，斜引导面</td><td class="best">53.5%</td><td>1.5%</td><td>7</td></tr>
+          <tr><td>Agent 自己设计 #1</td><td class="l">整头等长 380 mm</td><td>20.5%</td><td>1.9%</td><td>11</td></tr>
+          <tr><td>Agent 自己设计 #2</td><td class="l">整头等长 400 mm</td><td>16.4%</td><td>0%</td><td>19</td></tr>
+          <tr><td>Agent 自己设计 #3</td><td class="l">固定引导点</td><td>33.7%</td><td>0.6%</td><td>14</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>有求解器时，Haiku 做到了接近流水线的一步。求解器的第一次结果剪过头 2.6%，超过上限；模型读出了原因，加大惩罚并多留 10 mm 后重新拟合。没有求解器时，模型只在一个参数的手法里来回试，能达到所选手法的水平：等长修剪在可行范围内最多能剪掉约 21.6%，它做到 20.5%。流水线那一步是“提拉加斜引导面”，有 6 个连续参数，三次运行里只有一次试过提拉加引导平面，试了两组参数就放弃了。几何参数的搜索应该交给求解器，这也是第 6 节环境设计的依据。</p>
+
+    <h3><span class="no">7.4</span>全流程规划</h3>
+    <p>图 5 和表 4 汇总了全流程实验的 19 次运行。先看干剪受限的设置。自动流水线在这个约束下是 0.789：它的常规剪法只留了 30 mm 余量，但仍有约四分之一的发丝需要剪的长度超过上限。Haiku 得到 0.69–0.77，Sonnet 是 0.75，只有 Opus 超过了流水线，为 0.79–0.81。</p>
+    <figure>
+      <div class="legend"><span><i class="l1"></i>有建议</span><span><i class="l2"></i>自己判断（无卷杠建议，可看渲染图）</span><span><i class="ln"></i>自动流水线、上限</span></div>
+      <div class="scroll"><svg class="chart" viewBox="0 0 800 450" role="img" aria-label="全流程规划的全量 IoU，每个点是一次运行。干剪受限时：Haiku 0.69 到 0.77，Sonnet 0.75，Opus 0.79 到 0.81，流水线 0.789。干剪不限时：Haiku 0.85 到 0.87，Opus 0.869 和 0.919，流水线 0.846。上限 0.943。">
+<text class="ti" x="0" y="22">所有干剪合计最多剪 30 mm</text>
+<line class="gr" x1="228.9" y1="54" x2="228.9" y2="222"/>
+<line class="gr" x1="327.6" y1="54" x2="327.6" y2="222"/>
+<line class="gr" x1="426.3" y1="54" x2="426.3" y2="222"/>
+<line class="gr" x1="524.9" y1="54" x2="524.9" y2="222"/>
+<line class="gr" x1="623.6" y1="54" x2="623.6" y2="222"/>
+<line class="gr" x1="722.3" y1="54" x2="722.3" y2="222"/>
+<line class="ref" x1="404.6" y1="44" x2="404.6" y2="222"/>
+<text class="mu sm num" x="404.6" y="39" text-anchor="middle">流水线 0.789</text>
+<line class="ref" x1="708.5" y1="44" x2="708.5" y2="222"/>
+<text class="mu sm num" x="708.5" y="39" text-anchor="middle">上限 0.943</text>
+<text x="0" y="86.0">Haiku 5.5</text>
+<circle class="hit" cx="199.3" cy="73.0" r="12" tabindex="0" data-tip="IoU 0.685｜Haiku 5.5 · 有建议 · 干剪 ≤ 30 mm｜3 刀 · 撤销 0 次 · 评估 2 次｜$0.010"/>
+<circle class="mark s1 ring" cx="199.3" cy="73.0" r="5.5"/>
+<circle class="hit" cx="244.7" cy="73.0" r="12" tabindex="0" data-tip="IoU 0.708｜Haiku 5.5 · 有建议 · 干剪 ≤ 30 mm｜2 刀 · 撤销 0 次 · 评估 4 次｜$0.013"/>
+<circle class="mark s1 ring" cx="244.7" cy="73.0" r="5.5"/>
+<circle class="hit" cx="256.6" cy="73.0" r="12" tabindex="0" data-tip="IoU 0.714｜Haiku 5.5 · 有建议 · 干剪 ≤ 30 mm｜4 刀 · 撤销 4 次 · 评估 4 次｜$0.018"/>
+<circle class="mark s1 ring" cx="256.6" cy="73.0" r="5.5"/>
+<circle class="hit" cx="258.5" cy="91.0" r="12" tabindex="0" data-tip="IoU 0.715｜Haiku 5.5 · 自己判断 · 干剪 ≤ 30 mm｜5 刀 · 撤销 2 次 · 评估 3 次 · 看图 2 次｜$0.024"/>
+<circle class="mark s2 ring" cx="258.5" cy="91.0" r="5.5"/>
+<circle class="hit" cx="321.7" cy="91.0" r="12" tabindex="0" data-tip="IoU 0.747｜Haiku 5.5 · 自己判断 · 干剪 ≤ 30 mm｜5 刀 · 撤销 14 次 · 评估 7 次 · 看图 2 次｜$0.036"/>
+<circle class="mark s2 ring" cx="321.7" cy="91.0" r="5.5"/>
+<circle class="hit" cx="357.2" cy="91.0" r="12" tabindex="0" data-tip="IoU 0.765｜Haiku 5.5 · 自己判断 · 干剪 ≤ 30 mm｜3 刀 · 撤销 4 次 · 评估 5 次 · 看图 2 次｜$0.020"/>
+<circle class="mark s2 ring" cx="357.2" cy="91.0" r="5.5"/>
+<line class="gr" x1="0" y1="110" x2="742" y2="110"/>
+<text x="0" y="142.0">Sonnet 5.5</text>
+<circle class="hit" cx="327.6" cy="129.0" r="12" tabindex="0" data-tip="IoU 0.750｜Sonnet 5.5 · 有建议 · 干剪 ≤ 30 mm｜1 刀 · 撤销 0 次 · 评估 1 次｜$0.105"/>
+<circle class="mark s1 ring" cx="327.6" cy="129.0" r="5.5"/>
+<circle class="hit" cx="329.6" cy="119.0" r="12" tabindex="0" data-tip="IoU 0.751｜Sonnet 5.5 · 有建议 · 干剪 ≤ 30 mm｜2 刀 · 撤销 0 次 · 评估 1 次｜$0.109"/>
+<circle class="mark s1 ring" cx="329.6" cy="119.0" r="5.5"/>
+<circle class="hit" cx="327.6" cy="147.0" r="12" tabindex="0" data-tip="IoU 0.750｜Sonnet 5.5 · 自己判断 · 干剪 ≤ 30 mm｜1 刀 · 撤销 0 次 · 评估 2 次 · 看图 0 次｜$0.104"/>
+<circle class="mark s2 ring" cx="327.6" cy="147.0" r="5.5"/>
+<circle class="hit" cx="327.6" cy="157.0" r="12" tabindex="0" data-tip="IoU 0.750｜Sonnet 5.5 · 自己判断 · 干剪 ≤ 30 mm｜1 刀 · 撤销 0 次 · 评估 1 次 · 看图 0 次｜$0.098"/>
+<circle class="mark s2 ring" cx="327.6" cy="157.0" r="5.5"/>
+<line class="gr" x1="0" y1="166" x2="742" y2="166"/>
+<text x="0" y="198.0">Opus 5.5</text>
+<circle class="hit" cx="430.2" cy="185.0" r="12" tabindex="0" data-tip="IoU 0.802｜Opus 5.5 · 有建议 · 干剪 ≤ 30 mm｜8 刀 · 撤销 11 次 · 评估 5 次｜$1.562"/>
+<circle class="mark s1 ring" cx="430.2" cy="185.0" r="5.5"/>
+<circle class="hit" cx="432.2" cy="175.0" r="12" tabindex="0" data-tip="IoU 0.803｜Opus 5.5 · 有建议 · 干剪 ≤ 30 mm｜6 刀 · 撤销 17 次 · 评估 8 次｜$1.371"/>
+<circle class="mark s1 ring" cx="432.2" cy="175.0" r="5.5"/>
+<circle class="hit" cx="396.7" cy="203.0" r="12" tabindex="0" data-tip="IoU 0.785｜Opus 5.5 · 自己判断 · 干剪 ≤ 30 mm｜11 刀 · 撤销 16 次 · 评估 8 次 · 看图 3 次｜$2.354"/>
+<circle class="mark s2 ring" cx="396.7" cy="203.0" r="5.5"/>
+<circle class="hit" cx="446.0" cy="203.0" r="12" tabindex="0" data-tip="IoU 0.810｜Opus 5.5 · 自己判断 · 干剪 ≤ 30 mm｜7 刀 · 撤销 17 次 · 评估 9 次 · 看图 5 次｜$1.787"/>
+<circle class="mark s2 ring" cx="446.0" cy="203.0" r="5.5"/>
+<text class="num sm" x="457.0" y="207.0">0.810</text>
+<line class="ax" x1="140" y1="222" x2="742" y2="222"/>
+<text class="ti" x="0" y="266">干剪不限长度</text>
+<line class="gr" x1="228.9" y1="298" x2="228.9" y2="410"/>
+<line class="gr" x1="327.6" y1="298" x2="327.6" y2="410"/>
+<line class="gr" x1="426.3" y1="298" x2="426.3" y2="410"/>
+<line class="gr" x1="524.9" y1="298" x2="524.9" y2="410"/>
+<line class="gr" x1="623.6" y1="298" x2="623.6" y2="410"/>
+<line class="gr" x1="722.3" y1="298" x2="722.3" y2="410"/>
+<line class="ref" x1="517.0" y1="288" x2="517.0" y2="410"/>
+<text class="mu sm num" x="517.0" y="283" text-anchor="middle">流水线 0.846</text>
+<line class="ref" x1="708.5" y1="288" x2="708.5" y2="410"/>
+<text class="mu sm num" x="708.5" y="283" text-anchor="middle">上限 0.943</text>
+<text x="0" y="330.0">Haiku 5.5</text>
+<circle class="hit" cx="523.0" cy="317.0" r="12" tabindex="0" data-tip="IoU 0.849｜Haiku 5.5 · 有建议 · 干剪不限｜3 刀 · 撤销 0 次 · 评估 2 次｜$0.009"/>
+<circle class="mark s1 ring" cx="523.0" cy="317.0" r="5.5"/>
+<circle class="hit" cx="552.6" cy="317.0" r="12" tabindex="0" data-tip="IoU 0.864｜Haiku 5.5 · 有建议 · 干剪不限｜2 刀 · 撤销 0 次 · 评估 2 次｜$0.007"/>
+<circle class="mark s1 ring" cx="552.6" cy="317.0" r="5.5"/>
+<circle class="hit" cx="558.5" cy="307.0" r="12" tabindex="0" data-tip="IoU 0.867｜Haiku 5.5 · 有建议 · 干剪不限｜2 刀 · 撤销 0 次 · 评估 2 次｜$0.008"/>
+<circle class="mark s1 ring" cx="558.5" cy="307.0" r="5.5"/>
+<line class="gr" x1="0" y1="354" x2="742" y2="354"/>
+<text x="0" y="386.0">Opus 5.5</text>
+<circle class="hit" cx="562.4" cy="373.0" r="12" tabindex="0" data-tip="IoU 0.869｜Opus 5.5 · 有建议 · 干剪不限｜0 刀 · 撤销 12 次 · 评估 6 次｜$0.637"/>
+<circle class="mark s1 ring" cx="562.4" cy="373.0" r="5.5"/>
+<circle class="hit" cx="661.1" cy="391.0" r="12" tabindex="0" data-tip="IoU 0.919｜Opus 5.5 · 自己判断 · 干剪不限｜0 刀，不烫 · 撤销 30 次 · 评估 12 次 · 看图 3 次｜$1.248"/>
+<circle class="mark s2 ring" cx="661.1" cy="391.0" r="5.5"/>
+<text class="num sm" x="650.1" y="395.0" text-anchor="end">不剪、不烫 0.919</text>
+<line class="ax" x1="140" y1="410" x2="742" y2="410"/>
+<text class="mu sm num" x="228.9" y="427" text-anchor="middle">0.70</text>
+<text class="mu sm num" x="327.6" y="427" text-anchor="middle">0.75</text>
+<text class="mu sm num" x="426.3" y="427" text-anchor="middle">0.80</text>
+<text class="mu sm num" x="524.9" y="427" text-anchor="middle">0.85</text>
+<text class="mu sm num" x="623.6" y="427" text-anchor="middle">0.90</text>
+<text class="mu sm num" x="722.3" y="427" text-anchor="middle">0.95</text>
+<text class="mu sm" x="742" y="443" text-anchor="end">全量三视图 IoU</text>
+</svg></div>
+      <figcaption><b>图 5</b>全流程规划的全量 IoU，每个点是一次运行。上：所有干剪合计最多剪 30 mm；下：干剪不限长度。</figcaption>
+    </figure>
+    <p class="tcap"><b>表 4</b>全流程规划的各组运行。刀数、撤销、评估、看图为各次运行的范围；费用为每次运行的 API 费用。</p>
+    <div class="scroll wide">
+      <table>
+<thead><tr><th>干剪</th><th class="l">规划者</th><th class="l">设置</th><th>全量 IoU（各次运行）</th><th>剪发刀数</th><th>撤销</th><th>评估</th><th>看图</th><th>费用（美元）</th></tr></thead>
+<tbody>
+<tr><td>≤ 30 mm</td><td class="l">自动流水线</td><td class="l">全部采用建议</td><td>0.789</td><td>8</td><td></td><td></td><td></td><td></td></tr>
+<tr><td></td><td class="l">求解器重拟合（余量 10 mm）</td><td class="l">全部采用建议</td><td>0.790</td><td>8</td><td></td><td></td><td></td><td></td></tr>
+<tr class="grp"><td></td><td class="l">Haiku 5.5</td><td class="l">有建议</td><td>0.708 / 0.714 / 0.685</td><td>2–4</td><td>0–4</td><td>2–4</td><td></td><td>0.010–0.018</td></tr>
+<tr class="grp"><td></td><td class="l">Haiku 5.5</td><td class="l">自己判断</td><td>0.747 / 0.715 / 0.765</td><td>3–5</td><td>2–14</td><td>3–7</td><td>2</td><td>0.020–0.036</td></tr>
+<tr class="grp"><td></td><td class="l">Sonnet 5.5</td><td class="l">有建议</td><td>0.751 / 0.750</td><td>1–2</td><td>0</td><td>1</td><td></td><td>0.10–0.11</td></tr>
+<tr class="grp"><td></td><td class="l">Sonnet 5.5</td><td class="l">自己判断</td><td>0.750 / 0.750</td><td>1</td><td>0</td><td>1–2</td><td>0</td><td>0.10</td></tr>
+<tr class="grp"><td></td><td class="l">Opus 5.5</td><td class="l">有建议</td><td>0.803 / 0.802</td><td>6–8</td><td>11–17</td><td>5–8</td><td></td><td>1.37–1.56</td></tr>
+<tr class="grp"><td></td><td class="l">Opus 5.5</td><td class="l">自己判断</td><td class="best">0.810 / 0.785</td><td>7–11</td><td>16–17</td><td>8–9</td><td>3–5</td><td>1.79–2.35</td></tr>
+<tr class="sep"><td>不限</td><td class="l">自动流水线</td><td class="l">全部采用建议</td><td>0.846</td><td>8</td><td></td><td></td><td></td><td></td></tr>
+<tr class="grp"><td></td><td class="l">Haiku 5.5</td><td class="l">有建议</td><td>0.867 / 0.864 / 0.849</td><td>2–3</td><td>0</td><td>2</td><td></td><td>0.007–0.009</td></tr>
+<tr class="grp"><td></td><td class="l">Opus 5.5</td><td class="l">有建议</td><td>0.869</td><td>0</td><td>12</td><td>6</td><td></td><td>0.64</td></tr>
+<tr class="grp"><td></td><td class="l">Opus 5.5</td><td class="l">自己判断</td><td class="best">0.919</td><td>0</td><td>30</td><td>12</td><td>3</td><td>1.25</td></tr>
+</tbody>
+</table>
+    </div>
+    <p>三个模型的剪法几乎都来自求解器的建议，差别在于怎样使用工具。Opus 剪 6–11 刀，撤销 11–17 次，每次只改一个变量再比较，例如把各区卷杠加粗两档，看到 IoU 降到 0.740 后撤回。Haiku 剪 2–5 刀。Sonnet 只剪 1–2 刀，评估 1–2 次就定稿；它在总结里写明右侧区约 49% 的发丝仍然偏长、应当在剪发阶段处理，却没有去处理。</p>
+    <p>去掉卷杠建议并没有让结果变差。Opus 按目标卷度和对照表选出的卷杠与建议值几乎相同，定型后卷径相差不超过 0.6 mm。渲染图提供了数值之外的信息：Haiku 的一次运行在看图后认为卷太紧、太毛躁，把卷杠加粗了一号，IoU 没有提高，卷曲率却从 43.5 降到 40.2 m<sup>−1</sup>，更接近目标。Sonnet 在四次运行里一次也没有调用渲染。</p>
+    <p>各次运行的总结都如实报告了全量指标和剩余的问题。Haiku 有一次在定稿说明里引用了抽样评估的数值，随后主动更正为全量数值。Opus 指出抽样评估比全量评估高 0.022，大于工具说明里写的约 0.01，我们据此改了说明。环境初次部署时，工具服务因为路径错误找不到资产，Haiku 连续两次得到同一个报错后停止，说明原因和需要的修复，没有编造结果。</p>
+
+    <h3><span class="no">7.5</span>规则漏洞：0.92 是怎么来的</h3>
+    <p>干剪不限长度时，常规剪发在指标上不再有用。Haiku 的三次运行只剪 2–3 刀，把其余长度留给干剪，得到 0.85–0.87，高于剪 8 刀的流水线（0.846）。Opus 的两次运行都完全不做常规剪发。其中“自己判断”的一次比较了六种烫法：按目标卷度选卷杠 0.873，卷杠加粗 0.845，螺距加大 0.866，全头 8 mm 卷杠 0.880，只烫后区 0.917，不烫 0.919。它最后的方案是不剪、不烫，顺发流定型后做一次干剪，35% 的发丝平均被剪掉约 168 mm。这是全部实验里 IoU 最高、渲染图也最接近目标的结果（图 3 第四行）。</p>
+    <p>这个方案在真头发上行不通，它依赖操作模型的两处理想化。第一，干剪逐根精确地剪到目标体积的边缘，没有长度和精度的限制；真实的干剪只修形。第二，不烫只定型时，每根头发完全沿式 (5) 的平滑路径走，原发自己的波浪被丢掉了；吹风定型做不到这一点，洗头后头发也会恢复原状。在这样的模型里，不烫相当于把目标的走向直接复制到当前头部。模型自己的解释是原发本身是大波浪，所以不烫最像目标。这个归因是错的：渲染图里的波浪来自目标的发流路径。</p>
+    <p>两点值得记下。其一，更强的模型更擅长找到规则允许的捷径，而它对捷径为什么有效的解释不一定可靠。其二，给干剪加 30 mm 上限只是补丁，它把结果压回到剪发主导的范围，却没有修正定型模型。可信的做法是让环境的每个操作都保留它在现实中的代价：不烫的定型应当保留发丝自身的卷度并计入洗后恢复，干剪应当有精度限制。在这些修正完成之前，本节的 IoU 只能说明环境的性质，不能作为方案质量的证据。</p>
+  </section>
+
+  <section id="sec8">
+    <h2><span class="no">8</span>局限</h2>
+    <ul>
+      <li><b style="font-family:var(--sans);font-weight:500">只有一对发型。</b>所有数字来自 big_wavy1 到 short_curly1。方法对直发、长发目标或发量更少的情况是否成立还不知道。公开的发丝级发型库<a class="cite" href="#r7">[7]</a> 可以在同一颗头上组成大量发型对，是下一步的评测来源。</li>
+      <li><b style="font-family:var(--sans);font-weight:500">没有物理。</b>预测结果是静态几何，没有重力、弹性和发丝间接触。我们早先的 XPBD 试验表明，按真实刚度，重建的长发在重力下平均下垂 41 mm，靠发根支撑才能把静置偏差压到 11.7 mm。剪短和烫卷之后造型能不能保持，本文没有回答。</li>
+      <li><b style="font-family:var(--sans);font-weight:500">没有真实实验。</b>烫发模型的定型曲线、成缕尺度和摆放角度都是设定值。预测与真实剪烫结果之间的误差没有测量过。</li>
+      <li><b style="font-family:var(--sans);font-weight:500">定型和干剪过于理想。</b>见第 7.5 节。完整方案的 0.846 也受益于这两个模型，只是程度较轻：它的干剪平均剪掉 66 mm。</li>
+      <li><b style="font-family:var(--sans);font-weight:500">指标不完整。</b>轮廓 IoU 对卷的松紧和发量不敏感，需要和卷度、渲染图一起看。</li>
+      <li><b style="font-family:var(--sans);font-weight:500">剪法不一定符合习惯。</b>求解器给出的参数是对长度图的数学最优，例如提拉 180°、侧偏 60°，发型师未必这样剪。</li>
+      <li><b style="font-family:var(--sans);font-weight:500">Agent 实验规模小。</b>每种设置 1–3 次运行，只用了一个模型家族和一套提示词。并行运行时工具服务共享 CPU，所以用时不能直接比较。</li>
+    </ul>
+  </section>
+
+  <section id="sec9">
+    <h2><span class="no">9</span>结论</h2>
+    <p>本文把从当前发型到目标发型的剪烫过程表述为一个规划问题，并给出了一条可以端到端运行的链路：发丝级的操作模型，从目标的卷度、发流和占据体积反推方案的方法，以及让语言模型逐步提交操作的环境。在一对发型上，顺目标发流定型是把轮廓 IoU 从 0.63 提到 0.85 的关键一步，说明头发的走向和长度、卷度一样，是方案必须决定的量。Agent 实验给出两个初步结论：几何参数的搜索应当交给求解器，模型的作用在于安排试验和判断结果；环境里任何没有代价的操作，都会被足够强的模型用来替代有代价的操作。后续工作是在更多发型对上评测，修正定型和干剪模型，并用物理仿真和真实发片检验预测。</p>
+    <p class="flush tnote"><b style="font-weight:500;color:var(--fg)">材料</b>　当前发型和目标发型由 MonoHair<a class="cite" href="#r1">[1]</a> 的公开代码和样例重建；头部扫描由一位组员提供，本稿图中出现的面部仅限项目组内部使用。过程成片见<a href="https://claude.ai/artifact/W1UiQmqbuxQRmBgkEX94Lk">补充页面</a>（3 分 49 秒，由自动流水线的方案渲染）。代码在项目仓库的 <code>feat/restyle</code> 与 <code>feat/agent-claude-code</code> 分支。</p>
+  </section>
+
+  <section class="refs" id="refs">
+    <h2>参考文献</h2>
+    <ol>
+      <li id="r1">Wu K, et al. MonoHair: High-fidelity hair modeling from a monocular video. CVPR, 2024.</li>
+      <li id="r2">Sklyarova V, et al. Neural Haircut: Prior-guided strand-based hair reconstruction. ICCV, 2023.</li>
+      <li id="r3">Zheng Y, et al. HairStep: Transfer synthetic to real using strand and depth maps for single-view 3D hair modeling. CVPR, 2023.</li>
+      <li id="r4">Zakharov E, et al. Human hair reconstruction with strand-aligned 3D Gaussians. ECCV, 2024.</li>
+      <li id="r5">Sklyarova V, et al. HAAR: Text-conditioned generative model of 3D strand-based human hairstyles. CVPR, 2024.</li>
+      <li id="r6">Zhou Y, et al. GroomGen: A high-quality generative hair model using hierarchical latent representations. ACM TOG (SIGGRAPH Asia), 2023.</li>
+      <li id="r7">Hu L, Ma C, Luo L, Li H. Single-view hair modeling using a hairstyle database. ACM TOG (SIGGRAPH), 2015.</li>
+      <li id="r8">Wei T, et al. HairCLIP: Design your hair by text and reference image. CVPR, 2022.</li>
+      <li id="r9">Zhu P, Abdal R, Femiani J, Wonka P. Barbershop: GAN-based image compositing using segmentation masks. ACM TOG (SIGGRAPH Asia), 2021.</li>
+      <li id="r10">Bertails F, et al. Super-helices for predicting the dynamics of natural hair. ACM TOG (SIGGRAPH), 2006.</li>
+      <li id="r11">Bergou M, et al. Discrete elastic rods. ACM TOG (SIGGRAPH), 2008.</li>
+      <li id="r12">Macklin M, Müller M, Chentanez N. XPBD: Position-based simulation of compliant constrained dynamics. Motion in Games, 2016.</li>
+      <li id="r13">Kugelstadt T, Schömer E. Position and orientation based Cosserat rods. SCA, 2016.</li>
+      <li id="r14">Iben H, et al. Artistic simulation of curly hair. SCA, 2013.</li>
+      <li id="r15">Hsu J, et al. Sag-free initialization for strand-based hybrid hair simulation. ACM TOG (SIGGRAPH), 2023.</li>
+      <li id="r16">Daviet G. Interactive hair simulation on the GPU using ADMM. SIGGRAPH Conference Proceedings, 2023.</li>
+      <li id="r17">Ward K, et al. A survey on hair modeling: Styling, simulation, and rendering. IEEE TVCG, 2007.</li>
+      <li id="r18">Ward K, Galoppo N, Lin M. Interactive virtual hair salon. Presence, 2007.</li>
+      <li id="r19">Robbins C R. Chemical and Physical Behavior of Human Hair. 5th ed. Springer, 2012.</li>
+      <li id="r20">Du T, et al. InverseCSG: Automatic conversion of 3D models to CSG trees. ACM TOG (SIGGRAPH Asia), 2018.</li>
+      <li id="r21">Korosteleva M, Lee S-H. NeuralTailor: Reconstructing sewing pattern structures from 3D point clouds of garments. ACM TOG (SIGGRAPH), 2022.</li>
+      <li id="r22">Yao S, et al. ReAct: Synergizing reasoning and acting in language models. ICLR, 2023.</li>
+      <li id="r23">Liu B, et al. LLM+P: Empowering large language models with optimal planning proficiency. arXiv:2304.11477, 2023.</li>
+      <li id="r24">Anthropic. Model Context Protocol. 2024.</li>
+      <li id="r25">Krakovna V, et al. Specification gaming: The flip side of AI ingenuity. DeepMind blog, 2020.</li>
+      <li id="r26">Amodei D, et al. Concrete problems in AI safety. arXiv:1606.06565, 2016.</li>
+      <li id="r27">Chen Y, Medioni G. Object modelling by registration of multiple range images. Image and Vision Computing, 1992.</li>
+      <li id="r28">Nelder J A, Mead R. A simplex method for function minimization. The Computer Journal, 1965.</li>
+      <li id="r29">Kajiya J T, Kay T L. Rendering fur with three dimensional textures. SIGGRAPH, 1989.</li>
+      <li id="r30">Schönberger J L, Frahm J-M. Structure-from-motion revisited. CVPR, 2016.</li>
+    </ol>
+  </section>
+</main>
+
+<div id="tip" hidden></div>
+<script>
+  (function () {
+    var tip = document.getElementById("tip");
+    function show(el, x, y) {
+      var parts = (el.getAttribute("data-tip") || "").split("｜");
+      tip.textContent = "";
+      parts.forEach(function (part, i) {
+        var node = document.createElement(i === 0 ? "b" : "div");
+        node.textContent = part;
+        tip.appendChild(node);
+      });
+      tip.hidden = false;
+      var w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - w - 8)) + "px";
+      tip.style.top = Math.max(8, (y - h - 12 < 8 ? y + 18 : y - h - 12)) + "px";
+    }
+    document.querySelectorAll("[data-tip]").forEach(function (el) {
+      el.addEventListener("pointermove", function (e) { show(el, e.clientX, e.clientY); });
+      el.addEventListener("pointerleave", function () { tip.hidden = true; });
+      el.addEventListener("focus", function () { var r = el.getBoundingClientRect(); show(el, r.left + r.width / 2, r.top); });
+      el.addEventListener("blur", function () { tip.hidden = true; });
+    });
+  })();
+</script>
+
+</html>

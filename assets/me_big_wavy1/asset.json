@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "me_big_wavy1",
+  "input_units": "m",
+  "input_coordinate_system": "monohair_y_up",
+  "point_order": "root_to_tip",
+  "working_coordinate_system": "blender_z_up_centered_v1",
+  "hair_path": "assets/me_big_wavy1/hair.hair",
+  "bust_path": "assets/me_big_wavy1/bust.obj",
+  "scalp_path": "assets/me_big_wavy1/scalp.obj",
+  "bust_texture_path": "assets/me_big_wavy1/bust_texture.png",
+  "composition": {
+    "hair_asset": "assets/big_wavy1/asset.json",
+    "head": "integrations/photo_head/outputs/me_anatomical_head",
+    "registration": "estimated",
+    "report": "assets/me_big_wavy1/report.json"
+  }
+}
