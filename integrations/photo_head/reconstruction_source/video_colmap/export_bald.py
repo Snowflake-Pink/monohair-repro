@@ -50,16 +50,27 @@ def blend_rim(texture,v,f,uv,alpha,target):
     return result
 
 
-def main():
-    out=BASE.parent/'outputs/me_video_bald';out.mkdir(exist_ok=True)
-    m=trimesh.load(BASE.parent/'outputs/me_video_scan/head.obj',force='mesh',process=False)
+def main(case=None):
+    out=case['seed'] if case else BASE.parent/'outputs/me_video_bald';out.mkdir(exist_ok=True)
+    dest=case['semantic'] if case else BASE/'bald_work'
+    m=trimesh.load(case['scan'] if case else BASE.parent/'outputs/me_video_scan/head.obj',force='mesh',process=False)
     original_v=np.asarray(m.vertices);original_f=np.asarray(m.faces);original_uv=m.visual.uv
     texture=np.array(m.visual.material.image.convert('RGB'))
-    sel=np.load(BASE/'bald_work/selection.npz');keep=sel['keep'];pv=sel['physical_vertices'];pf=sel['physical_faces']
-    boundary=np.load(BASE/'bald_work/boundary_0.npy');b=pv[boundary];N=len(b)
+    sel=np.load(dest/'selection.npz');keep=sel['keep'];pv=sel['physical_vertices'];pf=sel['physical_faces']
+    boundary=np.load(dest/'boundary_0.npy');b=pv[boundary];N=len(b)
     # Estimate a cranium inside the scanned hairstyle, keeping the actual skin seam fixed.
     center=np.array([-.006,.130,-.010]);radii=np.array([.082,.105,.130]);back_radius=.087
+    if case:
+        template=np.load(case['work']/'template_fit.npz')['vertices']
+        frame=case['frame'];scale=frame['scale']
+        cranium=template[template[:,1]>frame['eye_y']-.020*scale]
+        lo,hi=cranium.min(0),cranium.max(0)
+        center=(lo+hi)/2;center[1]=frame['eye_y']-.008*scale
+        radii=(hi-lo)/2;radii[1]=hi[1]-center[1];back_radius=float(radii[2])
     rawphi=np.unwrap(np.arctan2((b[:,0]-center[0])/radii[0],(b[:,2]-center[2])/radii[2]))
+    if case and rawphi[-1]-rawphi[0]<-5:
+        boundary=boundary[::-1].copy();b=b[::-1].copy()
+        rawphi=np.unwrap(np.arctan2((b[:,0]-center[0])/radii[0],(b[:,2]-center[2])/radii[2]))
     assert rawphi[-1]-rawphi[0]>5, 'Unexpected boundary ordering'
     lengths=np.linalg.norm(np.roll(b,-1,axis=0)-b,axis=1)
     arc=np.r_[0,np.cumsum(lengths[:-1])]/sum(lengths)
@@ -114,18 +125,24 @@ def main():
     patch=fair[pinv]
 
     # Estimate skin colour from photographed nearby skin, excluding hair and features.
-    votes=np.load(BASE/'bald_work/semantic_votes.npy');labels=votes.argmax(1)
+    votes=np.load(dest/'semantic_votes.npy');labels=votes.argmax(1)
     cent=original_v[original_f].mean(1);color=sample_texture(texture,original_uv[original_f].mean(1))
     boundary_tree=cKDTree(b)
     candidates=keep&np.isin(labels,[1,14])&(color[:,0]>155)&(color[:,0]>color[:,2]+5)
+    if case:
+        confidence=votes.max(1)/np.maximum(votes.sum(1),1)
+        candidates=keep&np.isin(labels,[1,14])&(confidence>.5)
     candidates&=boundary_tree.query(cent)[0]>.004
+    if candidates.sum()<24:raise ValueError('Insufficient current-subject skin samples at scalp boundary')
     dist,near=cKDTree(cent[candidates]).query(b,k=24)
     weights=1/(dist+.002)**2
     boundary_color=(color[candidates][near]*weights[:,:,None]).sum(1)/weights.sum(1)[:,None]
     smooth_color=gaussian_filter1d(boundary_color,15,axis=0,mode='wrap')
     boundary_color=smooth_color
     forehead=candidates&(cent[:,1]>.070)&(cent[:,1]<.140)&(cent[:,2]>.085)&(abs(cent[:,0]+.01)<.06)
-    crown=np.percentile(color[forehead],70,axis=0)
+    if case:
+        forehead=candidates&(cent[:,1]>frame['eye_y']-.05*scale)&(cent[:,1]<frame['eye_y']+.02*scale)&(cent[:,2]>frame['nose_z']-.04*scale)
+    crown=np.percentile(color[forehead],70,axis=0) if forehead.any() else np.median(color[candidates],axis=0)
     if not np.isfinite(crown).all():crown=np.median(color[candidates],axis=0)
     x=np.linspace(0,1,2048)
     def resample(c):
@@ -144,12 +161,14 @@ def main():
     distance=boundary_tree.query(original_v)[0]
     alpha=np.clip(1-distance/.004,0,1)**2
     alpha[(original_v[:,2]>.060)&(original_v[:,1]<.163)]=0
+    if case:alpha[case['identity']]=0
     near_boundary=cKDTree(b).query(original_v)[1]
     repaired=blend_rim(texture,original_v,original_f[keep],original_uv,alpha,boundary_color[near_boundary])
     # Texture islands can share border texels. Restore a padded feature mask so
     # seam repair cannot bleed into brows, eyes, ears, nose or lips.
     feature_mask=np.zeros(texture.shape[:2],np.uint8)
     protected_faces=keep&np.isin(labels,list(range(2,14)))&(cent[:,1]<.170)
+    if case:protected_faces|=keep&case['identity'][original_f].any(1)
     pixel_uv=np.column_stack([original_uv[:,0]*4095,(1-original_uv[:,1])*4095]).round().astype(np.int32)
     for face in original_f[protected_faces]:cv2.fillConvexPoly(feature_mask,pixel_uv[face],1)
     feature_mask=cv2.dilate(feature_mask,np.ones((5,5),np.uint8))>0

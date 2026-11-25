@@ -16,6 +16,10 @@ from . import io
 from .pipeline import apply_plan
 from .plan import validate_plan
 from .preview import build_process_preview, build_source_preview
+from .reconstruction_jobs import ReconstructionJobs
+from . import reconstruction_http
+from .head_review import HeadReviews
+from . import head_review_http
 
 WEB = Path(__file__).with_name("web")
 
@@ -31,10 +35,55 @@ class Backend:
         self.assets = {}
         for config in sorted((self.root / "assets").glob("*/asset.json")):
             value = io.read_json(config); asset_id = value.get("asset_id")
+            reconstruction_id = value.get('head_adapter', {}).get('reconstruction_job_id')
+            if reconstruction_id:
+                state_file = self.root / 'runs/reconstruction' / reconstruction_id / 'state.json'
+                if not state_file.is_file() or io.read_json(state_file).get('status') != 'completed':
+                    continue
+                if value.get('head_adapter', {}).get('review_confirmed'):
+                    review_file=state_file.with_name('review.json')
+                    if not review_file.is_file() or not any(r.get('accepted_asset_id')==asset_id for r in io.read_json(review_file).get('revisions',[])):
+                        continue
             if isinstance(asset_id, str) and re.fullmatch(r"[A-Za-z0-9_-]+", asset_id):
                 self.assets[asset_id] = config
+        self.reconstruction = ReconstructionJobs(self.root, publish=self.publish_head)
+        self.head_reviews = HeadReviews(self.reconstruction, publish=self.publish_head)
+
+    def publish_head(self, result):
+        """Discover only a fully written, validated reconstruction asset."""
+        asset_id = result['asset_id']
+        if not re.fullmatch(r'[A-Za-z0-9_-]+', asset_id):
+            raise ValueError('invalid reconstructed asset ID')
+        directory = Path(result['asset_directory']).resolve()
+        destination = self.root / 'assets' / asset_id
+        if result.get('already_installed') is True and directory == destination:
+            config=destination/'asset.json';value=io.read_json(config)
+            if value.get('asset_id')!=asset_id or not value.get('head_adapter',{}).get('reconstruction_verified'):
+                raise ValueError('已安装人物的来源声明不一致')
+            self.source_fingerprint(config)
+            with self.lock:self.assets[asset_id]=config
+            return
+        if not directory.is_relative_to(self.root / 'runs/reconstruction'):
+            raise ValueError('reconstructed asset must originate in its task directory')
+        value = io.read_json(directory / 'asset.json')
+        if value.get('asset_id') != asset_id or not value.get('head_adapter', {}).get('reconstruction_verified'):
+            raise ValueError('reconstruction asset has not passed validation')
+        if destination.exists():
+            raise ValueError('preserving existing head asset')
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        directory.rename(destination)
+        config = destination / 'asset.json'
+        try:
+            self.source_fingerprint(config)
+            with self.lock:
+                self.assets[asset_id] = config
+        except BaseException:
+            destination.rename(directory)
+            raise
 
     def close(self):
+        self.head_reviews.close()
+        self.reconstruction.close()
         self.worker.shutdown(wait=True, cancel_futures=False)
 
     def catalog(self):
@@ -57,7 +106,8 @@ class Backend:
                                         "operations": [{k: op[k] for k in ("id", "type", "changed_strands")} for op in manifest["operations"]],
                                         "total_strands": manifest["total_strands"]})
                 except (ValueError, OSError, KeyError): pass
-        return {"assets": list(self.assets), "presets": presets, "history": history, "model_calls": 0}
+        names = {key: io.read_json(path).get('description', key) for key, path in self.assets.items()}
+        return {"assets": list(self.assets), "asset_names": names, "presets": presets, "history": history, "model_calls": 0}
 
     def folder(self, run_id):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id): raise ValueError("invalid result ID")
@@ -211,6 +261,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 65536: raise ValueError("request must contain 1–65536 bytes")
             body = json.loads(self.rfile.read(length), parse_constant=lambda x: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
             route = urlsplit(self.path).path
+            if head_review_http.post(self, route, body): return
+            if reconstruction_http.post(self, route, body): return
             if route == "/api/source-preview": return self.response(202, self.server.backend.submit_source(body))
             if route == "/api/validate": return self.response(200, self.server.backend.validate(body))
             if route == "/api/export-plan":
@@ -220,7 +272,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.response(500, {"error": "无法保存导出的方案，请检查本机磁盘空间与目录权限。"})
             if route not in ("/api/run", "/api/preview"): return self.response(404, {"error": "unknown endpoint"})
             self.response(202, self.server.backend.submit(body, preview_only=route == "/api/preview"))
-        except (ValueError, KeyError, TypeError, UnicodeError) as exc: self.response(400, {"error": str(exc)})
+        except (ValueError, KeyError, TypeError, UnicodeError, OSError) as exc: self.response(400, {"error": str(exc)})
+
+    def do_PUT(self): reconstruction_http.put(self)
 
     def do_HEAD(self): self.do_GET()
 
@@ -229,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             path = unquote(urlsplit(self.path).path)
             if "\\" in path or "\0" in path or ".." in path.split("/"): raise ValueError("invalid path")
+            if head_review_http.get(self, path): return
+            if reconstruction_http.get(self, path): return
             if path == "/api/health": return self.response(200, {"status": "ready", "model_calls": 0})
             if path == "/api/catalog": return self.response(200, self.server.backend.catalog())
             if re.fullmatch(r"/api/jobs/[a-f0-9]{32}", path):

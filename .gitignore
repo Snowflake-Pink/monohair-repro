@@ -10,6 +10,7 @@ __pycache__/
 /.test_tmp*/
 /.pytest_cache/
 /.venv/
+/.venv-reconstruction/
 *.egg-info/
 /build/
 /dist/
@@ -40,3 +41,11 @@ __pycache__/
 
 # Figures of the paper draft are part of the document.
 !/docs/paper/fig/*.jpg
+
+# Local reconstruction inputs, configuration and generated models.
+*.mov
+*.MOV
+reconstruction.local.json
+/integrations/photo_head/runs/
+/integrations/photo_head/assets/head_*/
+/integrations/photo_head/reconstruction_source/workbench_pipeline/.cache/

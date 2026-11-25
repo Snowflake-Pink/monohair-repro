@@ -20,16 +20,18 @@ from rendering import render_mesh, save_rgb, add_label
 WORK = BASE / 'anatomical_work'
 
 
-def main():
+def main(scan_path=None, work=None, asset_dir=None):
+    WORK = Path(work) if work is not None else BASE / 'anatomical_work'
+    asset_dir = Path(asset_dir) if asset_dir is not None else BASE.parent / 'assets'
     WORK.mkdir(exist_ok=True)
-    scan = trimesh.load(BASE.parent / 'outputs/me_video_scan/head.obj', process=False)
+    scan = trimesh.load(scan_path or BASE.parent / 'outputs/me_video_scan/head.obj', process=False)
     sv, sf = np.asarray(scan.vertices), np.asarray(scan.faces)
     texture = np.asarray(scan.visual.material.image.convert('RGB'))
     size, span = 900, .340
     center = np.array([0., .140, 0.])
     image = render_mesh(sv, sf, yaw=0, size=size, bounds=(center, span),
                         uv=scan.visual.uv, texture=texture)
-    result = FaceReconstructor().reconstruct(cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
+    result = FaceReconstructor(asset_dir=asset_dir).reconstruct(cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
     image_points = result['image_landmarks'][:, :2]
     xy = np.column_stack([(sv[:, 0] - center[0]) / span * size + size/2,
                           -(sv[:, 1] - center[1]) / span * size + size/2])
@@ -57,8 +59,8 @@ def main():
                  -(pt[1]-size/2)*span/size+center[1]]
         landmarks.append(p)
     landmarks = np.asarray(landmarks)
-    tv, tf, tuv, tft = read_obj(BASE.parent / 'assets/head_template.obj')
-    calibration = json.loads((BASE.parent / 'assets/template_landmarks.json').read_text())
+    tv, tf, tuv, tft = read_obj(asset_dir / 'head_template.obj')
+    calibration = json.loads((asset_dir / 'template_landmarks.json').read_text())
     ids = np.array(calibration['indices_68'])
     # Jaw silhouette points drift into the neck on this scan; use inner features.
     selected = np.array([27, 30, 31, 35, 36, 39, 42, 45, 48, 54])

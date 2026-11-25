@@ -124,12 +124,13 @@ export class DIYWorkbench {
   clearError(){this.$('error').hidden=true;}
   guard(){if(this.busy)throw new Error('请等待本次计算完成。');if(this.jsonDirty)throw new Error('先应用或还原 JSON 文本修改，再编辑步骤。');}
   safe(action){return async()=>{try{await action();}catch(error){this.showError(error);}};}
-  install(catalog){
+  install(catalog,{activeAsset}={}){
     this.catalog=catalog;this.assets=catalog.assets;
-    this.$('asset').replaceChildren(...this.assets.map(id=>new Option(assetLabels[id]||id,id)));
+    this.$('asset').replaceChildren(...this.assets.map(id=>new Option(assetLabels[id]||catalog.asset_names?.[id]||id,id)));
     try{this.storage=new DIYStorage(window.localStorage,this.assets);}catch(error){this.showStorageError(error);}
     if(!this.assets.length)throw new Error('还没有安装头发资产，请按使用说明补齐 assets 中的原始文件。');
     let active=this.assets[0];try{const saved=window.localStorage.getItem('hair-ops.diy.active.v1');if(this.assets.includes(saved))active=saved;}catch{}
+    if(activeAsset!==undefined){if(!this.assets.includes(activeAsset))throw new Error('新人物尚未登记为可用资产。');active=activeAsset;}
     this.switchAsset(active);
   }
   templates(asset){const priority=id=>combinedIds.includes(id)?2:Number(['cut_and_tip_perm','short_curly_cut_perm'].includes(id));return this.catalog.presets.filter(x=>x.plan.asset_id===asset).sort((a,b)=>priority(b.id)-priority(a.id));}

@@ -7,6 +7,8 @@ import {DIYInspector} from './diy-inspector.js';
 import {OP_LABELS} from './diy-core.mjs';
 import {LocalBrush} from './diy-local-brush.js';
 import {stageColors,pointColors} from './hair-color.mjs';
+import {ReconstructionFlow} from './reconstruction.js';
+import {completedAsset,reviewEditorDirection} from './reconstruction-core.mjs';
 
 const $=id=>document.getElementById(id);
 const names={cut_plane:'自然姿态齐剪',cut_lifted:'提拉剪切',cut_length:'长度控制',thin:'确定性打薄',perm:'卷杠定型',dye:'发束染色'};
@@ -175,7 +177,7 @@ function renderWorkflow(){
 function renderInspection(operationOverride){
   if(!sourceData||!draftSnapshot||sourceData.descriptor.asset_id!==draftSnapshot.plan.asset_id)return;
   const {selectedIndex}=draftSnapshot,operation=operationOverride||draftSnapshot.operation;
-  $('inspect-asset').textContent='原始头发 · '+({big_wavy1:'长卷发',short_curly1:'短卷发'}[sourceData.descriptor.asset_id]||sourceData.descriptor.asset_id)+hairSourceNotice(sourceData.descriptor);
+  $('inspect-asset').textContent='原始头发 · '+({big_wavy1:'长卷发',short_curly1:'短卷发'}[sourceData.descriptor.asset_id]||catalog.asset_names?.[sourceData.descriptor.asset_id]||sourceData.descriptor.asset_id)+hairSourceNotice(sourceData.descriptor);
   const result=inspector.setOperation(operation,{showGuides:$('inspect-guides').checked,showSelection:$('inspect-highlight').checked,operations:[...draftSnapshot.plan.operations.slice(0,selectedIndex),operation]});
   $('inspect-title').textContent=`第 ${selectedIndex+1} 步 · ${OP_LABELS[operation.type]}`;
   $('inspect-selection-count').textContent=`选中 ${fmt(result.selected)} / ${fmt(result.total)} 根显示样本`;
@@ -386,6 +388,18 @@ $('process-follow').onclick=()=>{follow=!follow;$('process-follow').setAttribute
 document.querySelectorAll('[data-view]').forEach(button=>button.onclick=()=>{follow=false;$('process-follow').setAttribute('aria-pressed','false');view(button.dataset.view);});
 $('refresh').onclick=()=>refresh().catch(fail);
 try{
-  initViewer();await refresh();diy.install(catalog);
+  initViewer();await refresh();
   setMode('edit');
 }catch(error){fail(error);}
+const reconstruction=new ReconstructionFlow({
+  canOpen:()=>!busy,
+  onSample:async()=>{await refresh();if(!diy.activeAsset)diy.install(catalog);await diy.requestEditView();},
+  onReady:async job=>{
+    await refresh();const assetId=completedAsset(job,catalog.assets);
+    if(!assetId)throw new Error('当前头部版本尚未确认或资产尚未登记，请返回检查页确认后重试。');
+    sourceLoads.delete(assetId);diy.install(catalog,{activeAsset:assetId});await diy.requestEditView();
+    const direction=reviewEditorDirection(job.review_camera);
+    if(direction&&target){controls.target.copy(target);camera.position.copy(target).add(new THREE.Vector3(...direction).multiplyScalar(fittedDistance()));controls.update();}
+  }
+});
+$('rebuild-head').onclick=()=>{if(!busy)reconstruction.show();};

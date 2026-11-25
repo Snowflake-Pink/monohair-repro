@@ -1,0 +1,19 @@
+{
+  "python": "/absolute/path/to/venv/bin/python",
+  "model_assets": "/absolute/path/to/reconstruction_source/assets",
+  "parser_source": "/absolute/path/to/face-parsing.PyTorch",
+  "parser_checkpoint": "/absolute/path/to/79999_iter.pth",
+  "saliency_model": "/absolute/path/to/u2net.onnx",
+  "selected_frames": 180,
+  "candidate_interval": 0.2,
+  "maximum_polygons": 120000,
+  "head_agent": {
+    "enabled": false,
+    "provider": "team_http",
+    "endpoint": "",
+    "max_tool_calls": 24,
+    "max_candidates": 4,
+    "max_turns": 8,
+    "timeout": 90
+  }
+}

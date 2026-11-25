@@ -16,8 +16,9 @@ from geometry import sample_texture,vertex_normals
 from head_stitch import boundary_loops
 
 
-def prepare():
-    m=trimesh.load(BASE.parent/'outputs/me_video_scan/head.obj',force='mesh',process=False)
+def prepare(case=None):
+    dest=case['semantic'] if case else BASE/'bald_work'
+    m=trimesh.load(case['scan'] if case else BASE.parent/'outputs/me_video_scan/head.obj',force='mesh',process=False)
     v=np.array(m.vertices);f=np.array(m.faces);uv=m.visual.uv
     texture=np.array(m.visual.material.image.convert('RGB'))
     unique,first,inv=np.unique(np.round(v,9),axis=0,return_index=True,return_inverse=True)
@@ -26,12 +27,12 @@ def prepare():
     e=np.concatenate([e,e[:,::-1]])
     adj=coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),shape=(len(pv),len(pv))).tocsr()
     degree=np.asarray(adj.sum(1)).ravel()
-    votes=np.load(BASE/'bald_work/semantic_votes.npy')
+    votes=np.load(dest/'semantic_votes.npy')
     vv=np.zeros((len(pv),19))
     for k in range(3):np.add.at(vv,pf[:,k],votes)
     for _ in range(4):vv=.6*vv+.4*(adj@vv)/degree[:,None]
     probability=vv[:,17]/np.maximum(vv.sum(1),1)
-    # Top scan artifacts are mislabelled background; anatomically above visible forehead.
+    # Legacy defaults remain available for replaying the original experiment.
     hair=(probability>.40)|(pv[:,1]>.180)
     rgb=sample_texture(texture,uv)
     pcolor=rgb[first]
@@ -49,6 +50,13 @@ def prepare():
     # A full incident ring prevents cutting a photographed feature's border triangles.
     feature_vertices|=(adj@feature_vertices.astype(float))>0
     protected|=feature_vertices
+    if case:
+        frame=case['frame'];scale=frame['scale']
+        hair=(probability>.40)|(pv[:,1]>frame['eye_y']+.070*scale)
+        protected=np.zeros(len(pv),bool)
+        np.logical_or.at(protected,inv,case['identity'])
+        protected|=(adj@protected.astype(float))>0
+        protected|=pv[:,1]<pv[:,1].min()+.012*scale
     hair[protected]=False
     # Close tiny classifier holes, then keep the head hair region rooted at crown.
     for _ in range(2):hair=(hair|((adj@hair.astype(float))/degree>.65))&~protected
@@ -81,10 +89,10 @@ def prepare():
     loops=boundary_loops(pf[keep])
     loops=sorted(loops,key=len,reverse=True)
     print('Retained',sum(keep),'hair removed',sum(~keep),'loops',[len(x) for x in loops],flush=True)
-    np.savez_compressed(BASE/'bald_work/selection.npz',keep=keep,physical_vertices=pv,physical_faces=pf,
+    np.savez_compressed(dest/'selection.npz',keep=keep,physical_vertices=pv,physical_faces=pf,
                         original_to_physical=inv,probability=probability,protected=protected)
     for i,l in enumerate(loops):
-        np.save(BASE/f'bald_work/boundary_{i}.npy',l)
+        np.save(dest/f'boundary_{i}.npy',l)
         print('loop',i,'bounds',pv[l].min(0),pv[l].max(0),flush=True)
     colors=sample_texture(texture,uv[f].mean(1)).astype(np.uint8)
     colors[~keep]=[232,132,132]
@@ -96,7 +104,7 @@ def prepare():
         im=np.full((s,s,3),240,np.uint8)
         for j in np.argsort(pts[f,2].mean(1)):cv2.fillConvexPoly(im,xy[f[j]],colors[j].tolist())
         panels.append(im)
-    Image.fromarray(np.concatenate(panels,axis=1)).save(BASE/'bald_work/selected_region.jpg',quality=94)
+    Image.fromarray(np.concatenate(panels,axis=1)).save(dest/'selected_region.jpg',quality=94)
 
 
 if __name__=='__main__':prepare()

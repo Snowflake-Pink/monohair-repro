@@ -109,15 +109,23 @@ def unfold_local_scalp(vertices, faces, source_face_count, fixed, origin):
     return result
 
 
-def build():
+def build(case=None):
+    OUT=case['output'] if case else BASE.parent/'outputs/me_anatomical_head'
+    WORK=case['work'] if case else BASE/'anatomical_work'
+    semantic=case['semantic'] if case else BASE/'bald_work'
+    seed_dir=case['seed'] if case else OUT.parent/'me_video_bald'
+    frame=case['frame'] if case else None
+    scale=frame['scale'] if case else 1.
+    def Y(value):return frame['eye_y']+(value-.125)*scale if frame else value
+    def Z(value):return frame['nose_z']+(value-.11)*scale if frame else value
     OUT.mkdir(exist_ok=True)
-    scan = trimesh.load(OUT.parent/'me_video_scan/head.obj', process=False)
+    scan = trimesh.load(case['scan'] if case else OUT.parent/'me_video_scan/head.obj', process=False)
     source_v, source_f = np.asarray(scan.vertices), np.asarray(scan.faces)
     source_uv = np.asarray(scan.visual.uv)
     source_texture = np.asarray(scan.visual.material.image.convert('RGB'))
-    seed = trimesh.load(OUT.parent/'me_video_bald/head.obj', process=False)
+    seed = trimesh.load(seed_dir/'head.obj', process=False)
     vertices, faces, uv = np.asarray(seed.vertices).copy(), np.asarray(seed.faces), np.asarray(seed.visual.uv).copy()
-    mapping = np.load(OUT.parent/'me_video_bald/source_mapping.npz')
+    mapping = np.load(seed_dir/'source_mapping.npz')
     nv, nf = int(mapping['scalp_vertex_start']), int(mapping['scalp_face_start'])
     source_ids, source_faces = mapping['source_vertex_ids'], mapping['source_face_ids']
     chart_uv = uv[nv:].copy()
@@ -145,7 +153,7 @@ def build():
     if far.any():
         reference[far] = radial.surface.nearest(physical[scalp][far])[0]
     target[scalp] = reference
-    votes = np.load(BASE/'bald_work/semantic_votes.npy')
+    votes = np.load(semantic/'semantic_votes.npy')
     labels = votes.argmax(1)
     conf = votes.max(1)/np.maximum(votes.sum(1), 1)
     centers = source_v[source_f].mean(1)
@@ -160,24 +168,29 @@ def build():
             t = np.clip(((centers[:, :2]-a)*(b-a)).sum(1)/np.sum((b-a)**2), 0, 1)
             brow_distance = np.minimum(brow_distance, np.linalg.norm(centers[:, :2]-a-t[:, None]*(b-a), axis=1))
     brow_feature = np.isin(labels, [2, 3])&(brow_distance<.0065)
-    features = (np.isin(labels, [4, 5, 7, 8, 10, 11, 12, 13])|brow_feature)&(conf>.55)&(centers[:, 1]<.168)
+    features = (np.isin(labels, [4, 5, 7, 8, 10, 11, 12, 13])|brow_feature)&(conf>.55)&(centers[:, 1]<Y(.168))
     # Brows retain their photographed texture; their raised scan fringe can be
     # faired. Fixing those vertices would freeze the very forehead folds to fix.
     geometry_features = features&(~np.isin(labels, [2, 3])|(brow_distance<.0035))
     scan_feature = np.zeros(len(source_v), bool)
     scan_feature[np.unique(source_f[geometry_features])] = True
+    if case:scan_feature|=case['identity']
     protected = np.zeros(len(physical), bool)
     protected[inverse[:nv][scan_feature[source_ids]]] = True
-    ear_faces = np.isin(labels, [7, 8])&(conf>.35)&(centers[:, 1]<.16)
+    ear_faces = np.isin(labels, [7, 8])&(conf>.35)&(centers[:, 1]<Y(.16))
     ear_points = source_v[np.unique(source_f[ear_faces])]
-    protected |= (cKDTree(ear_points).query(physical)[0]<.003)&(abs(physical[:, 0])>.06)&(physical[:, 2]<.075)
+    if len(ear_points):
+        protected |= (cKDTree(ear_points).query(physical)[0]<.003*scale)&(abs(physical[:, 0]-(frame['mid_x'] if frame else 0))>.06*scale)&(physical[:, 2]<Z(.075))
     # Let the outermost ear/skin join unfold; a fixed cut through the ear rim
     # otherwise forces a folded cap, even with a smooth crown and forehead.
     protected &= distance>.004
+    if case:
+        # Current identity observations remain immutable even immediately at a seam.
+        protected[inverse[:nv][case['identity'][source_ids]]]=True
     scan_vertices = np.zeros(len(physical), bool)
     scan_vertices[inverse[:nv]] = True
-    fixed = scan_vertices&((distance>.022)|protected|(physical[:, 1]<.018))
-    fixed |= scan_vertices&(physical[:, 2]>.065)&(physical[:, 1]<.135)
+    fixed = scan_vertices&((distance>(.026 if case else .022)*scale)|protected|(physical[:, 1]<Y(.018)))
+    fixed |= scan_vertices&(physical[:, 2]>Z(.065))&(physical[:, 1]<Y(.135))
     # Data anchors fade across 22 mm of scan and 25 mm of new scalp.
     attraction = np.zeros(len(physical))
     attraction[scalp] = .006*smoothstep(distance[scalp]/.030)**4
@@ -193,17 +206,22 @@ def build():
     color = sample_texture(source_texture, source_uv[source_f].mean(1))
     clean = np.isin(labels, [1, 14])&(conf>.5)&(color[:, 0]>185)&(color[:, 0]>color[:, 2]+5)
     clean &= np.isin(np.arange(len(source_f)), source_faces)
-    cheek = clean&(centers[:, 1]>.065)&(centers[:, 1]<.125)&(centers[:, 2]>.075)
-    crown = np.median(color[cheek], axis=0)
+    if case:
+        clean=np.isin(labels,[1,14])&(conf>.5)&np.isin(np.arange(len(source_f)),source_faces)
+        if clean.sum()<48:raise ValueError('Insufficient photographed skin for natural scalp transition')
+        brightness=color.mean(1);lo,hi=np.quantile(brightness[clean],[.12,.98])
+        clean&=(brightness>=lo)&(brightness<=hi)
+    cheek = clean&(centers[:, 1]>Y(.065))&(centers[:, 1]<Y(.125))&(centers[:, 2]>Z(.075))
+    crown = np.median(color[cheek if cheek.any() else clean], axis=0)
     ct = cKDTree(centers[clean])
 
     def skin_field(points):
-        dd, ii = ct.query(points, k=48)
+        dd, ii = ct.query(points, k=min(48,int(clean.sum())))
         ww = 1/(dd+.006)**2
         cc = (color[clean][ii]*ww[..., None]).sum(1)/ww.sum(1)[:, None]
         # Forehead/upper scalp share neutral cheek skin brightness, not hair shadow.
-        upper = smoothstep((points[:, 1]-.115)/.070)
-        front = smoothstep((points[:, 2]-.00)/.07)
+        upper = smoothstep((points[:, 1]-Y(.115))/(.070*scale))
+        front = smoothstep((points[:, 2]-Z(.00))/(.07*scale))
         mix = upper*(.60+.30*front)
         return cc*(1-mix[:, None])+crown*mix[:, None]
 
@@ -213,7 +231,7 @@ def build():
     alpha = smoothstep(1-bd/.024)
     # Protect all feature chart islands; geometry blending never paints over identity.
     alpha[scan_feature] = 0
-    alpha[(source_v[:, 2]>.06)&(source_v[:, 1]<.132)] = 0
+    alpha[(source_v[:, 2]>Z(.06))&(source_v[:, 1]<Y(.132))] = 0
     target_color = skin_field(vertices[:nv])
     source_targets = np.zeros_like(source_v)
     source_targets[source_ids] = target_color
@@ -221,9 +239,10 @@ def build():
                          alpha, source_targets)
     feature_mask = np.zeros(source_texture.shape[:2], np.uint8)
     xy = np.column_stack([source_uv[:, 0]*4095, (1-source_uv[:, 1])*4095]).round().astype(np.int32)
+    if case:features|=case['identity'][source_f].any(1)
     for face in source_f[features]:
         cv2.fillConvexPoly(feature_mask, xy[face], 1)
-    core = fixed[inverse[:nv]]&(source_v[source_ids, 2]>.065)&(source_v[source_ids, 1]<.132)
+    core = fixed[inverse[:nv]]&(source_v[source_ids, 2]>Z(.065))&(source_v[source_ids, 1]<Y(.132))
     for pixel in xy[source_ids[core]]:
         cv2.circle(feature_mask, tuple(pixel), 2, 1, -1)
     feature_mask = cv2.dilate(feature_mask, np.ones((5, 5), np.uint8))>0
@@ -238,6 +257,10 @@ def build():
                   face='original scan triangles and UV; protected feature positions unchanged',
                   transition_band_m=.022, texture_band_m=.024,
                   scale='inherited assumed scale, NOT measured', hair_integration='not verified with team hair asset')
+    if case:
+        extras.update(source='scan/head.obj',template='shared anatomical prior; fitted to this subject',
+                      transition_band_m=.026*scale,job_root_id=case['root'].name,
+                      protected_identity_vertices=int(case['identity'].sum()))
     write_glb(OUT/'head.glb', vertices, faces, uv, atlas, extras=extras, normals=norms)
     # Growth scalp excludes reconstructed forehead and lower sideburn/ear skin.
     patch_v = vertices[nv:]
