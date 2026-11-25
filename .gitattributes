@@ -1,3 +1,5 @@
 # Compressed model volumes are ordinary Git objects; avoid costly delta search.
 integrations/photo_head/model_parts/*.part-* binary -delta
 integrations/photo_head/latest_heads/model_parts/*.part-* binary -delta
+# Preserve indentation in the original upstream GSAP sources.
+hair_ops/web/vendor/gsap/*.js whitespace=-space-before-tab
