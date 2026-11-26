@@ -2,12 +2,15 @@ import * as THREE from './vendor/three.module.js';
 import {headMesh} from './head-surface.js';
 import {REGION_ORDER,selectedSamples,referencePlane,curveLengths,pointAtLength,zoneInterval,closestScreenSegment} from './diy-inspect.mjs';
 import {referenceColors,stageColors,pointColors} from './hair-color.mjs';
+import {fiberAttributes} from './strand-render-core.mjs';
+import {strandMaterial} from './strand-material.js';
 
 const free=object=>{object.traverse(node=>{node.geometry?.dispose();node.material?.dispose();});object.removeFromParent();};
-function lines(points,indices,color,opacity=1,colors) {
+function lines(points,indices,color,opacity=1,colors,fibers) {
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(points,3));geometry.setIndex(indices);
   if(colors)geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
-  return new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({color,vertexColors:!!colors,transparent:true,opacity,depthWrite:false}));
+  if(fibers)geometry.setAttribute('fiber',fibers);
+  return new THREE.LineSegments(geometry,fibers?strandMaterial(color,!!colors):new THREE.LineBasicMaterial({color,vertexColors:!!colors,transparent:true,opacity,depthWrite:false}));
 }
 function projectPoints(points,matrix,width,height) {
   const projected=new Float64Array(points.length/3*4),e=matrix.elements;
@@ -53,9 +56,12 @@ export class DIYInspector {
   setSource(descriptor,arrays) {
     for(const child of [...this.root.children])if(child!==this.guides)free(child);
     this.descriptor=descriptor;this.arrays=arrays;this.owner=[];this.projectionCache=null;
-    const stage=descriptor.stages[0],points=arrays[stage.current],offsets=arrays[stage.offsets],indices=[];
-    for(let i=0;i<offsets.length-1;i++)for(let j=offsets[i];j<offsets[i+1]-1;j++){indices.push(j,j+1);this.owner.push(i);}
-    this.base=lines(points,indices,0xffffff,.8,pointColors(stageColors(stage,arrays,arrays.strand_ids.length),offsets));this.root.add(this.base);
+    const stage=descriptor.stages[0],points=arrays[stage.current],offsets=arrays[stage.offsets];
+    const segmentCount=points.length/3-(offsets.length-1),indices=new Uint32Array(segmentCount*2);
+    this.owner=new Uint32Array(segmentCount);let segment=0;
+    for(let i=0;i<offsets.length-1;i++)for(let j=offsets[i];j<offsets[i+1]-1;j++){indices[segment*2]=j;indices[segment*2+1]=j+1;this.owner[segment++]=i;}
+    this.fibers=new THREE.BufferAttribute(fiberAttributes(points,offsets,arrays.strand_ids),4);
+    this.base=lines(points,new THREE.BufferAttribute(indices,1),0xffffff,1,pointColors(stageColors(stage,arrays,arrays.strand_ids.length),offsets),this.fibers);this.root.add(this.base);
     this.bust=headMesh(arrays);this.root.add(this.bust);
     this.bounds=new THREE.Box3().setFromArray(points);this.center=this.bounds.getCenter(new THREE.Vector3());
   }
@@ -80,7 +86,7 @@ export class DIYInspector {
         }
       }
     }
-    this.highlight=lines(points,indices,dye?0xffffff:0x91e6c6,.95,dye?colors.array:undefined);this.highlight.visible=showSelection;this.root.add(this.highlight);
+    this.highlight=lines(points,indices,dye?0xffffff:0x91e6c6,.95,dye?colors.array:undefined,this.fibers);this.highlight.visible=showSelection;this.root.add(this.highlight);
     this.base.material.opacity=dye?.9:showSelection?.25:.8;
     const plane=referencePlane(operation,d.nose_z_m);
     if(plane) {

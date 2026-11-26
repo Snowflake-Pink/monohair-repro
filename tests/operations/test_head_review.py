@@ -45,6 +45,25 @@ def test_completed_computation_is_not_published_without_user_acceptance(tmp_path
     finally:jobs.close()
 
 
+def test_trial_hair_uses_declared_complete_style_over_legacy_file(tmp_path):
+    import numpy as np
+    from hair_ops import io
+    from hair_ops.head_review import HeadReviews
+    jobs,jid,published=completed(tmp_path)
+    directory=jobs.folder(jid)/'asset'
+    points=np.array([[0,0,0],[0,.1,0],[.01,0,0],[.01,.1,0]],np.float32)
+    io.write_hair(directory/'style.hair',points[:2],np.array([0,2]))
+    io.write_hair(directory/'complete.hair',points,np.array([0,2,4]))
+    config=io.read_json(directory/'asset.json');config['hair_path']=str(directory/'complete.hair')
+    io.save_json(directory/'asset.json',config)
+    review=HeadReviews(jobs,publish=published.append)
+    try:
+        result=review.hair(jid,'r000')
+        assert result['total_strands']==2
+        assert result['sampled_strands']==2
+    finally:review.close();jobs.close()
+
+
 def test_adjustments_are_immutable_and_cannot_publish_or_select_stale_versions(tmp_path):
     jobs,jid,published=completed(tmp_path)
     from hair_ops.head_review import HeadReviews

@@ -16,7 +16,7 @@ def build_source_preview(asset_config, out, *, root, preview_strands=2500):
     from .model import load_asset
     state = load_asset(asset_config, root)
     valid = np.array([i for i, q in enumerate(state.current) if len(q) >= 2])
-    ids = np.sort(np.random.default_rng(7).choice(valid, min(len(valid), preview_strands), replace=False))
+    ids = valid if state.config.get('preview_strands') == 'all' else np.sort(np.random.default_rng(7).choice(valid, min(len(valid), preview_strands), replace=False))
     stages = [snapshot(state, ids, 'Original')]
     out = Path(out); out.mkdir(parents=True, exist_ok=False)
     export_preview(out, state, ids, stages, source_only=True)
@@ -38,7 +38,7 @@ def build_process_preview(asset_config, plan, out, *, root, preview_strands=2500
     if state.config['asset_id'] != plan['asset_id']:
         raise ValueError('preview asset and plan differ')
     valid = np.array([i for i, q in enumerate(state.current) if len(q) >= 2])
-    ids = np.sort(np.random.default_rng(7).choice(valid, min(len(valid), preview_strands), replace=False))
+    ids = valid if state.config.get('preview_strands') == 'all' else np.sort(np.random.default_rng(7).choice(valid, min(len(valid), preview_strands), replace=False))
     stages = [snapshot(state, ids, 'Original')]
     for operation in plan['operations']:
         select(state, operation.get('selection', {}))
@@ -59,6 +59,15 @@ def snapshot(state, ids, label):
     current, offsets = io.pack([state.current[i] for i in ids])
     rest, rest_off = io.pack([state.rest[i] for i in ids])
     assert np.array_equal(offsets, rest_off)
+    limit = state.config.get('preview_points_per_strand')
+    if limit is not None:
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 2:
+            raise ValueError('preview_points_per_strand must be an integer >= 2')
+        sizes = np.diff(offsets)
+        indices = np.concatenate([np.linspace(start, end - 1, min(int(size), limit), dtype=np.int64)
+                                  for start, end, size in zip(offsets[:-1], offsets[1:], sizes)])
+        current, rest = current[indices], rest[indices]
+        offsets = np.r_[0, np.cumsum(np.minimum(sizes, limit))]
     return {"label": label, "current": io.working(current, state.shift).astype("<f4"),
             "rest": io.working(rest, state.shift).astype("<f4"), "offsets": offsets.astype("<u4"),
             "colors_linear": (state.colors_linear if state.colors_linear is not None else initial_colors(state.config, state.count))[ids].copy()}
@@ -90,6 +99,7 @@ def export_preview(out, state, ids, stages, *, source_only=False):
     io.save_json(out / "preview.json", {"schema_version": "1.0", "asset_id": state.config["asset_id"],
                  "geometry": "preview.bin", "arrays": arrays, "stages": records,
                  "displayed_strands": len(ids), "total_strands": state.count,
+                 "preview_points_per_strand": state.config.get('preview_points_per_strand'),
                  "coordinate_system": "blender_z_up_centered_v1", "units": "m",
                  "nose_z_m": state.nose_z, "region_center_m": state.region_center.tolist(),
                  "source_only": source_only,

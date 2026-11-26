@@ -93,6 +93,32 @@ def test_source_sampling_matches_process_preview_fixed_original_ids(asset):
     assert np.array_equal(sa[sd['stages'][0]['current']], pa[pd['stages'][0]['current']])
 
 
+def test_all_strands_preview_preserves_every_drawable_id_and_endpoints(asset):
+    config = io.read_json(asset['config'])
+    config.update(preview_strands='all', preview_points_per_strand=16)
+    io.save_json(asset['config'], config)
+    original_hash = io.digest(asset['directory'] / 'source.hair')
+    for kind in ('source', 'process'):
+        folder = asset['root'] / kind
+        if kind == 'source':
+            build_source_preview(asset['config'], folder, root=asset['root'], preview_strands=3)
+        else:
+            build_process_preview(asset['config'], make_plan({'id': 'color', 'type': 'dye', 'color': '#593b30', 'strength': .5}), folder, root=asset['root'], preview_strands=3)
+        descriptor, data = arrays(folder)
+        assert descriptor['displayed_strands'] == 9
+        assert descriptor['total_strands'] == 11
+        assert data['strand_ids'].tolist() == list(range(9))
+        state = load_asset(asset['config'], asset['root'])
+        stage = descriptor['stages'][0]
+        offsets = data[stage['offsets']]
+        assert np.diff(offsets).max() == 16
+        for i, strand_id in enumerate(data['strand_ids']):
+            curve = data[stage['current']][offsets[i]:offsets[i + 1]]
+            expected = io.working(state.current[strand_id], state.shift)
+            assert np.allclose(curve[[0, -1]], expected[[0, -1]], atol=1e-7)
+    assert io.digest(asset['directory'] / 'source.hair') == original_hash
+
+
 def test_source_http_is_read_only_no_plan_result_or_full_pipeline(source_server, monkeypatch):
     server, backend = source_server
     def forbidden(*args, **kwargs):

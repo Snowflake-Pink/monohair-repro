@@ -199,7 +199,7 @@ export class DIYWorkbench {
     let text=this.jsonDirty?'JSON 文本尚未应用':!this.displayed?'尚未预览当前方案':
       this.displayed.plan.asset_id!==this.plan.asset_id?'当前画面来自另一顶头发，预览后会更新':
       fingerprint(this.displayed.plan)!==fingerprint(this.plan)?'参数已改，画面仍是上一版':
-      this.displayed.preview?'当前方案 · 抽样预览，未全量验收':'当前方案 · 完整结果已检查';
+      this.displayed.preview?'当前方案 · 效果预览，未全量验收':'当前方案 · 完整结果已检查';
     if(this.busy)text='正在计算提交时的方案，请稍候';
     this.$('draft-match').textContent=text;this.$('draft-match').classList.toggle('stale',!!this.displayed&&fingerprint(this.displayed.plan)!==fingerprint(this.plan));this.onStatus?.(text);
   }

@@ -18,10 +18,26 @@
 python integrations/photo_head/restore_models.py
 python -m pip install -r requirements-operations.txt
 python integrations/photo_head/verify_payloads.py
-python -m hair_ops serve --root integrations/photo_head --port 8771 --open
+python -m hair_ops.complete_hairstyle --root integrations/photo_head
+python -m hair_ops serve --root integrations/photo_head --port 8772 --open
 ```
 
-资产选择 `me_long_wavy_sample`，方案选择 `me_long_wavy_demo`（320mm 修剪和棕色染发）。所有资产路径相对于本目录；无需原作者电脑的绝对路径。工作台抽样显示2,500根，完整文件包含145,304根。
+资产选择 `me_long_wavy_sample`，方案选择 `me_long_wavy_demo`（320mm 修剪和棕色染发）。所有资产路径相对于本目录；无需原作者电脑的绝对路径。
+
+### 完整长卷发与逐根显示（2026-11-26）
+
+还原上述模型分卷后，在仓库根目录运行：
+
+```bash
+python -m hair_ops.complete_hairstyle --root integrations/photo_head
+python -m hair_ops serve --root integrations/photo_head --port 8772 --open
+```
+
+此命令从已交付的原始发型和旧适配结果重建完整发型，无需重新下载大文件。`big_wavy1` 为原始发型配套头模；`me_long_wavy_sample` 为人物头模。两者均显示全部 **173,205** 根曲线，发丝 ID 不抽样；每根曲线的显示节点最多 64 个，原始 `.hair` 文件保留全部节点。画布使用 2 倍像素分辨率、发丝方向光照与稳定色差，点击“发丝特写”可放大观察单根轮廓。
+
+命令也会处理本机已安装的其他人物资产：准确保留已有 145,304 根贴合曲线，将原文件其余 27,901 根曲线片段按邻近发丝的形变迁移，输出 `assets/<asset-id>/full_big_wavy1.hair`，并统一开启全发丝预览。脸部、头皮和照片纹理不改动。旧文件保留，配置与迁移报告保存在 `runs/full_hair_upgrade/`；重复运行会复用已校验的完整文件。
+
+个人重建任务与新增大模型仍按仓库现有规则保存在本机，不重复纳入 Git；其他电脑还原已有分卷后可重建已交付人物的完整头发，额外人物需要其本机原有头模与适配结果。新增片段不等同于新增真实发根，未宣称完成物理碰撞验收。
 
 还原脚本先检查每卷和完整压缩包的 SHA-256，再检查各模型的 SHA-256，最后写入下表的路径。还原出的模型文件不重复纳入 Git。
 

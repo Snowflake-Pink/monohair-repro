@@ -29,7 +29,7 @@ const exportRemote=plan=>json('/api/export-plan',{method:'POST',headers:{'Conten
 
 let renderer, camera, controls, scenes, hairObjects=[], target, radius;
 function initViewer() {
-  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(2);
   renderer.setClearColor(0x000000,0);renderer.autoClear=false;
   $('viewport').prepend(renderer.domElement);renderer.domElement.setAttribute('aria-label','原始头发与编辑结果的三维对比');
   camera=new THREE.PerspectiveCamera(34,1,.005,30);camera.up.set(0,0,1);
@@ -118,6 +118,11 @@ function setStage(index) {
   if(mode==='compare')updateWorkflowActive(index-1);
 }
 function view(name) {
+  if(name==='detail'&&sourceData){
+    const d=sourceData.descriptor,a=sourceData.arrays,box=new THREE.Box3().setFromArray(a[d.stages[0].current]),size=box.getSize(new THREE.Vector3());
+    const focus=box.getCenter(new THREE.Vector3()).add(new THREE.Vector3(size.x*.25,-size.y*.22,size.z*.22));
+    controls.target.copy(focus);camera.position.copy(focus).add(new THREE.Vector3(.12,-1,.08).normalize().multiplyScalar(fittedDistance()*.22));controls.update();return;
+  }
   if(!target)return;const directions={front:[0,-1,.08],back:[0,1,.08],side:[1,0,.08],right:[1,0,.08],left:[-1,0,.08],reset:[.12,-1,.14]};
   camera.position.copy(target).add(new THREE.Vector3(...directions[name]).normalize().multiplyScalar(fittedDistance()));controls.target.copy(target);controls.update();
 }
@@ -139,7 +144,7 @@ function setMode(next) {
   $('process-detail').hidden=next!=='process'||!player.focusPoint;
   $('viewer-help').textContent=next==='edit'?($('selection-tool').value==='region'?'点击发丝选区 · 拖动旋转 · 滚轮缩放':'按住左键涂选 · 右键旋转 · 滚轮缩放'):next==='process'?'拖动旋转 · 滚轮缩放 · 发尾下落为展示动画':'拖动旋转 · 滚轮缩放 · 右键平移';
   const data=next==='edit'?sourceData:loaded;
-  if(data){fitData(data);$('sample-note').textContent=next==='edit'?`原始输入 · 显示 ${fmt(data.descriptor.displayed_strands)} 根参考`:`固定 ${fmt(data.descriptor.displayed_strands)} 根显示 / 原始资产 ${fmt(data.descriptor.total_strands)} 根`;}
+  if(data){fitData(data);const d=data.descriptor;$('sample-note').textContent=`${d.displayed_strands===d.total_strands?'全部发丝 · 100%':'显示发丝'} ${fmt(d.displayed_strands)} / ${fmt(d.total_strands)} 根`;}
   refreshDisplayState();
   renderWorkflow();
 }
@@ -180,7 +185,7 @@ function renderInspection(operationOverride){
   $('inspect-asset').textContent='原始头发 · '+({big_wavy1:'长卷发',short_curly1:'短卷发'}[sourceData.descriptor.asset_id]||catalog.asset_names?.[sourceData.descriptor.asset_id]||sourceData.descriptor.asset_id)+hairSourceNotice(sourceData.descriptor);
   const result=inspector.setOperation(operation,{showGuides:$('inspect-guides').checked,showSelection:$('inspect-highlight').checked,operations:[...draftSnapshot.plan.operations.slice(0,selectedIndex),operation]});
   $('inspect-title').textContent=`第 ${selectedIndex+1} 步 · ${OP_LABELS[operation.type]}`;
-  $('inspect-selection-count').textContent=`选中 ${fmt(result.selected)} / ${fmt(result.total)} 根显示样本`;
+  $('inspect-selection-count').textContent=`选中 ${fmt(result.selected)} / ${fmt(result.total)} 根${sourceData.descriptor.displayed_strands===sourceData.descriptor.total_strands?'完整发丝':'显示样本'}`;
   $('inspect-description').textContent=result.hint;
   $('inspect-reference-note').textContent=selectedIndex>0?'这里显示原始头发；前面步骤造成的变化，请通过快速预览查看。':'这里只调整选区和参考参数；点快速预览后才执行剪烫。';
   const regions=operation.selection?.regions||['all'];
@@ -249,7 +254,7 @@ function setupProcess(data,{autoplay=false,keepState=false}={}) {
   $('process-play').disabled=false;$('process-seek').disabled=false;
   $('process-milestones').replaceChildren(...process.operations.map(op=>{const button=document.createElement('button');button.textContent=`${String(op.index+1).padStart(2,'0')} · ${op.isDye?'发束染色':op.isPerm?'卷杠烫发':'剪刀剪发'}`;button.dataset.operation=op.index;button.onclick=()=>{setMode('process');player.pause();player.seek(op.start);};return button;}));
   const end=document.createElement('button');end.textContent='完成造型';end.onclick=()=>{setMode('process');player.pause();player.seek(process.duration);};$('process-milestones').append(end);
-  $('process-validation').textContent=data.preview?(data.previewOnly?'仅抽样试效果 · 未执行全量验收':'本次抽样预览 · 完整资产正在计算'):'完整资产已校验 · 工具路径与下落为过程示意';
+  $('process-validation').textContent=data.preview?`${data.descriptor.displayed_strands===data.descriptor.total_strands?'全发丝效果预览':'抽样效果预览'} · ${data.previewOnly?'未执行全量验收':'完整资产正在计算'}`:'完整资产已校验 · 工具路径与下落为过程示意';
   setMode(mode);if(resume){player.seek(resume.time);if(resume.playing)player.play();}else if(autoplay){setMode('process');view('front');player.play();}
   player.dirty=true;
 }
@@ -267,7 +272,7 @@ async function loadPreview(id,plan,{previewOnly=false}={}) {
   renderWorkflow();
   $('total').textContent=fmt(d.total_strands);$('cut-count').textContent=previewOnly?'—':'计算中';$('perm-count').textContent=previewOnly?'—':'计算中';
   $('dye-count').textContent=previewOnly?'—':'计算中';
-  $('verified').textContent=previewOnly?'未验收':'等待';$('verified').style.color='#bbac88';$('status').textContent=previewOnly?'仅抽样预览':'抽样预览';
+  $('verified').textContent=previewOnly?'未验收':'等待';$('verified').style.color='#bbac88';$('status').textContent=d.displayed_strands===d.total_strands?'全发丝预览':'抽样预览';
   $('operation-records').textContent=plan.operations.map((op,i)=>`${i+1}. ${names[op.type]}`).join(' → ')+(previewOnly?'。这里只试效果，生成完整结果后才能查看全量指标和下载。':'。完整发丝正在后台计算与检查。');
   $('downloads').replaceChildren();$('use-result-plan').disabled=busy;
   $('sample-note').textContent=`固定 ${fmt(d.displayed_strands)} 根试效果 / 原始资产 ${fmt(d.total_strands)} 根`;
@@ -403,3 +408,8 @@ const reconstruction=new ReconstructionFlow({
   }
 });
 $('rebuild-head').onclick=()=>{if(!busy)reconstruction.show();};
+const requestedAsset=new URLSearchParams(location.search).get('asset');
+if(requestedAsset&&catalog.assets.includes(requestedAsset)){
+  await reconstruction.ready;reconstruction.stopPoll();reconstruction.hide();
+  diy.install(catalog,{activeAsset:requestedAsset});await diy.requestEditView();
+}

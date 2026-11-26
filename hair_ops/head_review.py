@@ -200,7 +200,7 @@ class HeadReviews:
             file=self.jobs.folder(jid)/'review'/('hair-'+rid+'.json')
             if file.is_file():return json.loads(file.read_text())
             asset=Path(rev['asset_directory']);cfg=json.loads((asset/'asset.json').read_text())
-            source=asset/'style.hair'
+            source=asset/Path(cfg.get('hair_path','style.hair')).name
             if not source.is_file():
                 source=Path(cfg['hair_path']);source=source if source.is_absolute() else self.jobs.root/source
             points,offsets=io.read_hair(source);ids=np.flatnonzero(np.diff(offsets)>=2)

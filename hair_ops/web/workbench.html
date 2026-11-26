@@ -46,7 +46,7 @@
         <div id="display-state" class="display-state" role="status">尚未预览当前方案</div>
         <div class="viewer-footer"><span id="viewer-help">拖动旋转 · 滚轮缩放</span><span id="sample-note"></span></div>
       </div>
-      <div class="view-dock"><span class="view-dock-label">观察角度</span><div class="views"><button data-view="front">正面</button><button data-view="back">背面</button><button data-view="side">侧面</button><button data-view="reset">重置视角</button></div></div>
+      <div class="view-dock"><span class="view-dock-label">观察角度</span><div class="views"><button data-view="front">正面</button><button data-view="back">背面</button><button data-view="side">侧面</button><button data-view="detail">发丝特写</button><button data-view="reset">重置视角</button></div></div>
     </div>
     <section id="inspect-controls" class="inspect-controls" aria-label="选择与画笔">
       <div class="tool-section-heading"><h2>选择要改变的头发</h2><span>SELECTION</span></div>
@@ -58,7 +58,7 @@
         <label>发束范围<select id="root-brush-radius" aria-label="局部发束范围"><option value="3">小束 · 3 mm</option><option value="6" selected>中束 · 6 mm</option><option value="10">大束 · 10 mm</option><option value="15">更大 · 15 mm</option></select></label>
       </div><div class="brush-actions"><button id="brush-clear" disabled>清空局部选区</button><button id="brush-region" disabled>返回区域选择</button></div><p class="hint">画笔模式：左键涂选，右键旋转，滚轮缩放。每笔可撤销，Esc 取消本笔；局部发束仍受区域限制。</p></details>
       <p id="local-selection-status" role="status"></p><p id="brush-feedback" role="status"></p>
-      <div class="inspect-options"><label><input id="inspect-highlight" type="checkbox" checked>选区高亮</label><label><input id="inspect-guides" type="checkbox" checked>参考线 / 作用段</label><button id="inspect-retry">重新载入参考</button></div>
+      <div class="inspect-options"><label><input id="inspect-highlight" type="checkbox">选区高亮</label><label><input id="inspect-guides" type="checkbox">参考线 / 作用段</label><button id="inspect-retry">重新载入参考</button></div>
       <details class="selection-help"><summary>选区说明</summary><p id="inspect-description">高亮表示本步骤选中的发丝。</p><p id="inspect-reference-note"></p><p class="hint">分区按原始发根固定，左右沿模型坐标；数量仅统计显示样本。Ctrl / ⌘ 点击发丝可多选区域。</p></details>
       <p id="source-error" class="error" role="alert" hidden></p>
     </section>
