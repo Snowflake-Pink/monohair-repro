@@ -512,7 +512,10 @@ def build(state, plan, *, strands=None, seed=7, script=None):
     steps, skipped, keep = [], [], sample.length.copy()
     settings = script.get("steps", {})
     perms = [op for op in plan["operations"] if op["type"] == "perm"]
-    later = plan["operations"][plan["operations"].index(perms[0]):] if perms else []
+    dry = [op for op in plan["operations"] if op["type"] == "cut_length" and "length_map" in op]
+    styling_only = not perms and bool(script.get("styled"))                   # cut, blow-dry along the target's flow, dry trim
+    later = (plan["operations"][plan["operations"].index(perms[0]):] if perms
+             else plan["operations"][plan["operations"].index(dry[0]):] if styling_only else [])
     trims = [op for op in later if op["type"] != "perm"]
     if any(op["type"] != "cut_length" or "length_map" not in op for op in trims):
         raise ValueError("after a perm the film shows only dry trims (cut_length with a length map); move other cuts before it")
@@ -527,7 +530,7 @@ def build(state, plan, *, strands=None, seed=7, script=None):
         else:
             steps.append(step)
     post, permed_mask, post_length = None, None, None
-    if perms:
+    if perms or styling_only:
         from . import perm as perm_film
         from .. import perm_shape
         from ..restyle import head_field, permed
@@ -539,8 +542,11 @@ def build(state, plan, *, strands=None, seed=7, script=None):
                     raise ValueError("styled paths do not belong to this plan's cut lengths")
                 paths = styled["paths"][rows].astype(float)
         post = permed(sample, keep, perms, perm_shape.clumps(state.roots), head_field(state), paths=paths)
-        step = perm_film.build_perm_step(sample, len(steps), perms, keep, post, settings.get("perm", {}), head,
-                                         wind_towards=None if paths is None else paths[:, min(6, paths.shape[1] - 1)] - paths[:, 0])
+        if perms:
+            step = perm_film.build_perm_step(sample, len(steps), perms, keep, post, settings.get("perm", {}), head,
+                                             wind_towards=None if paths is None else paths[:, min(6, paths.shape[1] - 1)] - paths[:, 0])
+        else:
+            step = perm_film.build_style_step(sample, len(steps), keep, post, settings.get("styling", {}), head)
         steps.append(step)
         permed_mask, post_length = step.selected, keep.copy()
         for operation in trims:                          # curls trimmed dry, where they leave the target's shape
@@ -579,6 +585,21 @@ def build(state, plan, *, strands=None, seed=7, script=None):
     return Scene(sample, natural_curves(sample), steps, _zones(sample, script), np.asarray(state.bust_v, float), np.asarray(state.bust_f),
                  center, radius, scalp, head_center, head_radii, 0., state.config["asset_id"], state.count, skipped,
                  script.get("title", "逐步剪发过程"), unwrapped, uv, texture, post, permed_mask, post_length)
+
+
+def chapters(scene, offset=0.):
+    """Where every beat of the film starts (seconds, plus `offset`), for a player's chapter list."""
+    out = [{"kind": "intro", "title": "方案总览", "start": round(offset, 2)},
+           {"kind": "sections", "title": "分区", "start": round(offset + INTRO, 2)}]
+    t = offset + INTRO + SECTIONS
+    for step in scene.steps:
+        styling = bool(getattr(step, "perm", None) and step.perm.get("styling"))
+        out.append({"kind": "styling" if styling else "perm" if step.kind == "perm" else "trim" if getattr(step, "trim", False) else "cut",
+                    "title": step.title, "phase": step.phase, "start": round(t, 2), "share": round(float(step.share_cut), 4),
+                    "removed_mm": round(float(step.mean_removed_mm), 1)})
+        t += step.duration
+    out.append({"kind": "outro", "title": "剪前 / 剪后", "start": round(t, 2)})
+    return out
 
 
 def moment(scene, t):

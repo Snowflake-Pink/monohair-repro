@@ -119,6 +119,40 @@ def build_perm_step(sample, index, operations, keep, post, options, head, wind_t
     return step
 
 
+STYLE_SECTOR = .9            # seconds of film per sector of the blow-dry
+
+
+def build_style_step(sample, index, keep, post, options, head, sectors=8):
+    """Blow-dry without a perm: round the head from the face, sector by sector, each strand is brushed from the root
+    to the tip into its styled path (`post`, the same shapes the plan's prediction uses). No rods; the perm step's
+    unwind into `post` does the motion."""
+    n = sample.count
+    selected = keep > .004
+    centre = head["center"]
+    azimuth = np.degrees(np.arctan2(sample.roots[:, 1] - centre[1], sample.roots[:, 0] - centre[0])) % 360
+    order = ((azimuth - 250) % 360) / 360 * sectors                  # 0 in front of the face, going round
+    height = (sample.roots[:, 2] - sample.roots[:, 2].min()) / max(np.ptp(sample.roots[:, 2]), 1e-6)
+    rng = np.random.default_rng(400 + index)
+    t_style = sc.STEP_INTRO + order * STYLE_SECTOR + .35 * (1 - height) + .12 * rng.random(n)
+    strand = {"direction": np.zeros((n, 3)), "c_max": np.zeros(n), "finger_arc": np.zeros(n), "squeeze": np.zeros((n, 3)),
+              "bun": np.zeros((n, 3)), "moving": selected.copy(), "clipped": np.zeros(n, bool), "comb_time": np.ones(n),
+              "t_lift": np.full(n, sc.NEVER), "t_cut": np.full(n, sc.NEVER), "t_release": np.full(n, sc.NEVER),
+              "t_drop": np.full(n, sc.NEVER), "rod": np.zeros((n, 4)),
+              "axis": np.c_[np.zeros((n, 3)), np.full(n, sc.NEVER)],              # never wound on a rod
+              "wind": np.c_[keep, keep, np.ones(n), np.where(selected, t_style, sc.NEVER)]}
+    end = sc.STEP_INTRO + sectors * STYLE_SECTOR + .5 + UNWIND
+    title = options.get("title", "吹干定型")
+    purpose = options.get("purpose", "顺着目标发型的发流吹干：从脸前开始绕头一周，每一区的头发从发根到发尾顺到目标的走向。")
+    technique = [tuple(row) for row in options.get("technique", [("方法", "边梳边吹，从发根到发尾"), ("方向", "目标发型的发流"),
+                                                                   ("顺序", "从脸前开始绕头一周")])]
+    step = sc.Step(index, {"id": "styling", "type": "perm", "operations": []}, "perm", title, purpose, "整头", title,
+                   options.get("phase", "定型"), purpose, technique, selected, np.zeros(n, bool), keep, keep, [], strand,
+                   None, end + sc.SETTLE, float(selected.mean()), 0., 0)
+    step.perm = {"rods": [], "process": (-2., -1.), "rinse": (-1., 0.), "removal": -10., "wound": 0., "post": post, "time_s": 0.,
+                 "styled": True, "styling": True}
+    return step
+
+
 def rod_position(rod, local):
     """Centre of a rod at step-local time, or None when it is not on the head."""
     if local < rod["t_wind"] - .08 or local > rod["t_remove"] + .35:
@@ -135,6 +169,12 @@ def camera_keys(step, start, center, radius, head_center, previous):
     """An overview, close-ups of the first rods, a glide over the rest, a turn round all rods while the lotion works,
     and a closer look as the rods come out."""
     keys, last = [], previous
+    if step.perm.get("styling"):
+        front = sc._turn(last, 250.)                      # facing the face first, then round with the dryer
+        keys.append((start + 1.2, front, 14., center, radius * .9))
+        keys.append((start + sc.STEP_INTRO, front, 12., center, radius * .9))
+        keys.append((start + step.duration - .6, front + 360., 12., center, radius * .9))
+        return keys, front + 360.
     view = lambda d: sc._view_from(d)
     zone = unit(np.r_[step.passes[0].root[:2] - head_center[:2], 0.], [0, -1., 0])
     azimuth = sc._turn(last, view(zone)[0] + 20)

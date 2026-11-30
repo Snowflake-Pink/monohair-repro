@@ -186,7 +186,7 @@ class Overlay:
             row += 52
         done = sc._ease((local - (step.duration - sc.SETTLE) + .2) / .6) * show
         if done > 0:
-            share = f"{step.share_cut:.0%}"
+            share = f"{step.share_cut:.1%}" if step.share_cut < .1 else f"{step.share_cut:.0%}"
             self.text(draw, (x, row + 8), share, 56, ACCENT, done)
             width = self.measure(share, 56)
             self.text(draw, (x + width + 16, row + 16), "的发丝被剪短", 24, WHITE, done * .8)
@@ -196,6 +196,16 @@ class Overlay:
         """What the perm is doing now: which rod goes in, the lotion's clock, the rinse, the rods coming out."""
         perm = step.perm
         row += 14
+        if perm.get("styling"):
+            if local < sc.STEP_INTRO - .2:
+                return
+            self.text(draw, (x, row), "顺着目标发流吹干定型，从脸前绕头一周", 28, WHITE, show)
+            done = sc._ease((local - (step.duration - sc.SETTLE) + .2) / .6) * show
+            if done > 0:
+                share = f"{step.share_cut:.0%}"
+                self.text(draw, (x, row + 56), share, 56, ACCENT, done)
+                self.text(draw, (x + self.measure(share, 56) + 16, row + 72), "的发丝改成了目标的走向", 24, WHITE, done * .8)
+            return
         if local < perm["wound"]:
             current = step.current_pass(local)
             if current is None or local < sc.STEP_INTRO - .2:
@@ -274,13 +284,16 @@ class Overlay:
         scene = self.scene
         show = sc._ease(local / .6)
         permed = getattr(scene, "permed", None) is not None
-        row = self._heading(draw, 112, 200, "完成", "剪烫前 / 剪烫后" if permed else "剪前 / 剪后", show)
+        styled_only = any(getattr(step, "perm", {}).get("styling") for step in scene.steps)
+        row = self._heading(draw, 112, 200, "完成", "剪前 / 剪后（定型）" if styled_only else "剪烫前 / 剪烫后" if permed else "剪前 / 剪后", show)
         if scene.steps:
             shorter = scene.final_keep < scene.sample.length - 1e-6
             removed = (scene.sample.length - scene.final_keep)[shorter]
             self.text(draw, (112, row), f"共 {len(scene.steps)} 步 · {shorter.mean():.0%} 的发丝被剪短", 28, WHITE, show * .8)
             self.text(draw, (112, row + 44), f"这些发丝平均剪去 {removed.mean() * 1000:.0f} mm", 28, WHITE, show * .8)
-            if getattr(scene, "permed", None) is not None:
+            if styled_only:
+                self.text(draw, (112, row + 88), f"{scene.permed.mean():.0%} 的发丝顺着目标发流吹干定型", 28, WHITE, show * .8)
+            elif getattr(scene, "permed", None) is not None:
                 self.text(draw, (112, row + 88), f"{scene.permed.mean():.0%} 的发丝烫出了卷", 28, WHITE, show * .8)
 
     def _anchors(self, draw, anchors):

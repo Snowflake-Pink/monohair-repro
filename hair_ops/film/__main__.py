@@ -52,10 +52,10 @@ def render_frames(scene, frames_dir, indices, fps, size, supersample, font=None,
             log(f"frame {index} ({done + 1}/{len(indices)}) {time.time() - started:.1f}s on {renderer.info}")
 
 
-def encode(frames_dir, out, fps):
+def encode(frames_dir, out, fps, crf=17):
     import imageio_ffmpeg
     command = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-framerate", str(fps), "-i", str(frames_dir / "%05d.jpg"),
-               "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
+               "-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
     subprocess.run(command, check=True)
 
 
@@ -74,6 +74,8 @@ def main(argv=None):
     parser.add_argument("--stills", help="只渲染这些时刻（秒，逗号分隔）的画面，不出视频")
     parser.add_argument("--font", help="含中文字形的字体文件")
     parser.add_argument("--keep-frames", action="store_true")
+    parser.add_argument("--crf", type=int, default=17, help="H.264 质量（越大文件越小），默认 17")
+    parser.add_argument("--chapters-only", action="store_true", help="只搭场景、写章节表（<out>.chapters.json），不渲染")
     parser.add_argument("--worker", help=argparse.SUPPRESS)          # "i/n": render frames i, i+n, ... of an existing scene
     args = parser.parse_args(argv)
 
@@ -97,9 +99,14 @@ def main(argv=None):
     scene = sc.build(state, io.read_json(args.plan), strands=args.strands or None, script=io.read_json(args.script) if args.script else None)
     if not scene.steps:
         raise SystemExit("这份方案里没有会改变长度的剪发步骤")
+    total = int(np.ceil(scene.duration * args.fps))
+    io.save_json(out.with_suffix(".chapters.json"), {"duration": round(scene.duration, 2), "displayed_strands": int(scene.sample.count),
+                                                     "total_strands": int(scene.total_strands), "chapters": sc.chapters(scene)})
+    if args.chapters_only:
+        print(f"{out.with_suffix('.chapters.json')}: {len(scene.steps)} steps, {scene.duration:.2f}s", flush=True)
+        return 0
     frames_dir.mkdir(parents=True, exist_ok=True)
     scene_file.write_bytes(pickle.dumps(scene, protocol=4))
-    total = int(np.ceil(scene.duration * args.fps))
     print(f"scene: {scene.sample.count:,} of {scene.total_strands:,} strands, {len(scene.steps)} steps, {scene.duration:.1f}s, "
           f"{total} frames ({time.time() - started:.0f}s)", flush=True)
     if scene.skipped:
@@ -129,7 +136,7 @@ def main(argv=None):
     reported = time.time()
     while any(process.poll() is None for process in processes):
         time.sleep(2)
-        if time.time() - reported > 30:
+        if time.time() - reported > 10:
             print(f"  {len(list(frames_dir.glob('*.jpg')))}/{total} frames, {time.time() - started:.0f}s", flush=True)
             reported = time.time()
     for log in logs:
@@ -138,7 +145,7 @@ def main(argv=None):
     missing = [i for i in range(total) if not (frames_dir / f"{i:05d}.jpg").exists()]
     if failed or missing:
         raise SystemExit(f"rendering failed: workers {failed}, {len(missing)} frames missing; see {work}/worker_*.log")
-    encode(frames_dir, out, args.fps)
+    encode(frames_dir, out, args.fps, args.crf)
     print(f"{out}  {out.stat().st_size / 1e6:.1f} MB  {total} frames  {time.time() - started:.0f}s", flush=True)
     if not args.keep_frames:
         for file in frames_dir.glob("*"):

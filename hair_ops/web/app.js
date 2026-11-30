@@ -9,6 +9,7 @@ import {LocalBrush} from './diy-local-brush.js';
 import {stageColors,pointColors} from './hair-color.mjs';
 import {ReconstructionFlow} from './reconstruction.js';
 import {completedAsset,reviewEditorDirection} from './reconstruction-core.mjs';
+import {RestylePanel} from './restyle-panel.js';
 
 const $=id=>document.getElementById(id);
 const names={cut_plane:'自然姿态齐剪',cut_lifted:'提拉剪切',cut_length:'长度控制',thin:'确定性打薄',perm:'卷杠定型',dye:'发束染色'};
@@ -396,6 +397,10 @@ try{
   initViewer();await refresh();
   setMode('edit');
 }catch(error){fail(error);}
+// target-driven planning (planner or agent) and procedure films; reaches the editor only through these callbacks
+new RestylePanel($('restyle-panel'),{catalog:()=>catalog,activeAsset:()=>diy.activeAsset,request:json,onError:fail,
+  adopt:async plan=>{if(busy)throw new Error('正在计算，请稍后再载入方案');await diy.adopt(plan);await diy.requestEditView();},
+  editorPlan:()=>diy.checkedSnapshot()});
 const reconstruction=new ReconstructionFlow({
   canOpen:()=>!busy,
   onSample:async()=>{await refresh();if(!diy.activeAsset)diy.install(catalog);await diy.requestEditView();},

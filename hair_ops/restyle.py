@@ -228,13 +228,17 @@ def placement_for(angle):
 
 
 def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8, trim_margin_mm=TRIM_MARGIN_MM, over_weight=25.,
-         log=print):
+         perm=True, log=print):
     zones = zone_selections(state)
     full = from_state(state, ids=valid_ids(state))
     masks = {zone: selection_mask(full, zones[zone]) for zone, _ in ZONES}
 
-    rods, record = zone_rods(style, full.ids, masks)
-    for zone, label in ZONES:
+    if perm:
+        rods, record = zone_rods(style, full.ids, masks)
+    else:                                                  # a straight target: cut, blow-dry along its flow, dry trim
+        rods, record = {}, {"zones": {}, "perm": "none (straight target: cut, styling and dry trim only)"}
+        log("  no perm: cut, styling along the target's flow and dry trim")
+    for zone, label in (ZONES if perm else []):
         z = record["zones"][zone]
         log(f"  {label}: target curl r {z['target_curl_radius_mm']:.1f} mm, pitch {z['target_curl_pitch_mm']:.0f} mm -> rod "
             f"{rods[zone][0]} mm (exact {rods[zone][2]:.1f}), spiral pitch {rods[zone][1]:.0f} mm")
@@ -247,7 +251,7 @@ def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8,
 
     # lengths: to the volume's edge, plus what the curl takes up
     shrink = np.ones(full.count)
-    for zone, _ in ZONES:
+    for zone, _ in (ZONES if perm else []):
         shrink[masks[zone]] = curl_shrink(*rods[zone][:2])
     goal, short = volume_lengths(exit_at, reach, full.length, shrink)
     want = np.where(exit_at > ROOT_PROTECT_MM / 1000, ROOT_PROTECT_MM / 1000 + (exit_at - ROOT_PROTECT_MM / 1000) / shrink, exit_at)
@@ -259,7 +263,7 @@ def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8,
     # placement: how steeply the styled hair leaves the scalp
     elevation = styled_elevation(paths, full)
     placement = {}
-    for zone, _ in ZONES:
+    for zone, _ in (ZONES if perm else []):
         angle = float(np.median(elevation[masks[zone]]))
         placement[zone] = placement_for(angle)
         record["zones"][zone].update({"placement": placement[zone], "styled_root_elevation_deg": angle})
@@ -273,7 +277,7 @@ def plan(state, style, target, *, clump_of, field, cut_strands=4000, max_cuts=8,
     log(f"  cuts: {len(proposal.plan['operations'])} operations in {time.time() - began:.0f}s, mean |error| "
         f"{proposal.metrics['mean_abs_mm']:.1f} mm on the fit sample")
     record["cut_fit"] = {"metrics": proposal.metrics, "steps": proposal.steps, "seconds": time.time() - began}
-    perm_ops = [perm_operation(z, zones[z], *rods[z][:2], placement[z], -1 if z == "left" else 1) for z, _ in ZONES]
+    perm_ops = [perm_operation(z, zones[z], *rods[z][:2], placement[z], -1 if z == "left" else 1) for z, _ in ZONES] if perm else []
     trim = {"id": "dry_trim", "type": "cut_length", "length_map": LENGTH_MAP, "min_keep_length_mm": 1.}
     result_plan = {**proposal.plan, "operations": proposal.plan["operations"] + perm_ops + [trim]}
     return result_plan, goal, full, record, (paths, reach)
@@ -305,9 +309,11 @@ def truncate(shapes, length, keep):
 
 
 def split(plan_):
-    """Cuts before the first perm, the perms, and the trims after them."""
+    """Cuts before the first perm, the perms, and the trims after them. Without a perm, the dry trim (a cut_length with
+    a length map) still comes after the styling."""
     kinds = [op["type"] for op in plan_["operations"]]
-    first = kinds.index("perm") if "perm" in kinds else len(kinds)
+    trims_at = [i for i, op in enumerate(plan_["operations"]) if op["type"] == "cut_length" and "length_map" in op]
+    first = kinds.index("perm") if "perm" in kinds else trims_at[0] if trims_at else len(kinds)
     perms = [op for op in plan_["operations"] if op["type"] == "perm"]
     return plan_["operations"][:first], perms, [op for op in plan_["operations"][first:] if op["type"] != "perm"]
 
@@ -358,7 +364,7 @@ def write_result(state, full, shapes, out, asset_id):
     np.save(out / "result_strand_ids.npy", full.ids)
 
 
-def run(asset_config, target_config, out, *, root=".", trim_margin_mm=TRIM_MARGIN_MM, over_weight=25., max_cuts=8, log=print):
+def run(asset_config, target_config, out, *, root=".", trim_margin_mm=TRIM_MARGIN_MM, over_weight=25., max_cuts=8, perm=True, log=print):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     began = time.time()
@@ -371,7 +377,7 @@ def run(asset_config, target_config, out, *, root=".", trim_margin_mm=TRIM_MARGI
     clump_of = ps.clumps(state.roots)
     log(f"{clump_of.max() + 1} curl clumps; planning ...")
     plan_, goal, full, record, styled = plan(state, style, target, clump_of=clump_of, field=field, trim_margin_mm=trim_margin_mm,
-                                             over_weight=over_weight, max_cuts=max_cuts, log=log)
+                                             over_weight=over_weight, max_cuts=max_cuts, perm=perm, log=log)
     plan_["asset_id"] = state.config["asset_id"]
     every = np.ones(state.count)                          # the operator needs every selected strand: unusable ones are left alone
     every[full.ids] = goal
@@ -391,7 +397,8 @@ def run(asset_config, target_config, out, *, root=".", trim_margin_mm=TRIM_MARGI
                "seconds": round(time.time() - began, 1),
                "models": {"cuts": "hair_ops.planner forward model (same as the operators)",
                           "styling": "hair_ops.styling: paths along the target's smoothed flow field; cut where they leave the target's volume",
-                          "perm": "hair_ops.perm_shape settled-curl model: a geometric prediction, no physics, gravity or hair-hair contact",
+                          "perm": "hair_ops.perm_shape settled-curl model: a geometric prediction, no physics, gravity or hair-hair contact"
+                                  if perm else "none (--no-perm)",
                           "ceiling": "nearest long target strand copied onto every root"}}
     io.save_json(out / "report.json", summary)
     log(f"silhouette IoU {report['iou_mean']:.3f} (before {before['iou_mean']:.3f}, cut only {cut_only['iou_mean']:.3f}, "
@@ -409,10 +416,11 @@ def main(argv=None):
     parser.add_argument("--trim-margin-mm", type=float, default=TRIM_MARGIN_MM, help="常规剪法给干剪留的余量")
     parser.add_argument("--over-weight", type=float, default=25., help="规划剪法时，剪得过短相对留得过长的代价")
     parser.add_argument("--max-cuts", type=int, default=8, help="常规剪法最多几步")
+    parser.add_argument("--no-perm", action="store_true", help="目标是直发时不烫：只剪、按目标发流吹干定型、干剪")
     args = parser.parse_args(argv)
     try:
         run(args.asset_config, args.target, args.out, root=args.root, trim_margin_mm=args.trim_margin_mm, over_weight=args.over_weight,
-            max_cuts=args.max_cuts)
+            max_cuts=args.max_cuts, perm=not args.no_perm)
     except (OSError, ValueError, KeyError) as error:
         print(json.dumps({"status": "failed", "error": str(error)}, ensure_ascii=False), file=sys.stderr)
         return 1

@@ -20,6 +20,8 @@ from .reconstruction_jobs import ReconstructionJobs
 from . import reconstruction_http
 from .head_review import HeadReviews
 from . import head_review_http
+from .restyle_jobs import RestyleJobs
+from . import restyle_http
 
 WEB = Path(__file__).with_name("web")
 
@@ -48,6 +50,8 @@ class Backend:
                 self.assets[asset_id] = config
         self.reconstruction = ReconstructionJobs(self.root, publish=self.publish_head)
         self.head_reviews = HeadReviews(self.reconstruction, publish=self.publish_head)
+        self.restyle = RestyleJobs(self.root, assets=lambda: dict(self.assets),
+                                   validate_plan_for_browser=lambda asset_id, plan: self.validate({"asset_id": asset_id, "plan": plan})["plan"])
 
     def publish_head(self, result):
         """Discover only a fully written, validated reconstruction asset."""
@@ -82,6 +86,7 @@ class Backend:
             raise
 
     def close(self):
+        self.restyle.close()
         self.head_reviews.close()
         self.reconstruction.close()
         self.worker.shutdown(wait=True, cancel_futures=False)
@@ -263,6 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             route = urlsplit(self.path).path
             if head_review_http.post(self, route, body): return
             if reconstruction_http.post(self, route, body): return
+            if restyle_http.post(self, route, body): return
             if route == "/api/source-preview": return self.response(202, self.server.backend.submit_source(body))
             if route == "/api/validate": return self.response(200, self.server.backend.validate(body))
             if route == "/api/export-plan":
@@ -272,6 +278,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.response(500, {"error": "无法保存导出的方案，请检查本机磁盘空间与目录权限。"})
             if route not in ("/api/run", "/api/preview"): return self.response(404, {"error": "unknown endpoint"})
             self.response(202, self.server.backend.submit(body, preview_only=route == "/api/preview"))
+        except FileNotFoundError: self.response(404, {"error": "任务或文件不存在"})
         except (ValueError, KeyError, TypeError, UnicodeError, OSError) as exc: self.response(400, {"error": str(exc)})
 
     def do_PUT(self): reconstruction_http.put(self)
@@ -285,6 +292,7 @@ class Handler(BaseHTTPRequestHandler):
             if "\\" in path or "\0" in path or ".." in path.split("/"): raise ValueError("invalid path")
             if head_review_http.get(self, path): return
             if reconstruction_http.get(self, path): return
+            if restyle_http.get(self, path): return
             if path == "/api/health": return self.response(200, {"status": "ready", "model_calls": 0})
             if path == "/api/catalog": return self.response(200, self.server.backend.catalog())
             if re.fullmatch(r"/api/jobs/[a-f0-9]{32}", path):

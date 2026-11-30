@@ -14,6 +14,7 @@ by cutting to its arc length and then curling, not by cutting to where its tips 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 from pathlib import Path
 
 import numpy as np
@@ -63,14 +64,17 @@ class TargetStyle:
     report: dict = field(default_factory=dict)
 
     def save(self, path):
+        optional = {} if self.flow is None else {"flow": self.flow}         # None would be a pickled object array
         np.savez_compressed(path, length_m=self.length_m, curvature=self.curvature, torsion=self.torsion, coverage=self.coverage,
-                            target_to_source=self.target_to_source, target_id=self.target_id, flow=self.flow)
+                            target_to_source=self.target_to_source, target_id=self.target_id,
+                            report_json=json.dumps(self.report, ensure_ascii=False), **optional)
 
     @classmethod
     def load(cls, path):
         with np.load(path, allow_pickle=False) as data:
             return cls(str(data["target_id"]), data["length_m"], data["curvature"], data["torsion"], data["coverage"],
-                       data["target_to_source"], data["flow"] if "flow" in data.files else None)
+                       data["target_to_source"], data["flow"] if "flow" in data.files else None,
+                       json.loads(str(data["report_json"])) if "report_json" in data.files else {})
 
 
 def target_strands(target_config, root, matrix):

@@ -952,7 +952,7 @@ class Renderer:
         tint, dim, zone_gain, wet, excess = 0., 1., 0., 0., 0.
         if step is not None and getattr(step, "trim", False):
             excess = sc._ease((local - sc.STEP_INTRO + .4) / .5)
-        if step is not None and step.kind == "perm":
+        if step is not None and step.kind == "perm" and not step.perm.get("styling"):
             wet = sc._ease((local - step.perm["process"][0]) / .8) * (1 - sc._ease((local - step.perm["removal"] - 1.) / 1.5))
         if kind == "sections" and keep is None:
             zone_gain = .8 * min(sc._ease((local - .3) / .8), sc._ease((sc.SECTIONS - .2 - local) / .8))

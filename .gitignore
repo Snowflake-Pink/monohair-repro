@@ -35,6 +35,10 @@ __pycache__/
 !/docs/handover/evidence/*.jpg
 !/docs/handover/media/*.mp4
 !/docs/diy/evidence/*.jpg
+# Built-in demos of the workbench's 按目标发型规划 panel (python -m hair_ops.restyle_jobs install-demos).
+!/demos/restyle/*/*/*.mp4
+!/demos/restyle/*/*/*.jpg
+!/demos/restyle/*/*/*.npz
 
 # Machine-specific settings of the agent example scripts.
 /examples/agent/local.env

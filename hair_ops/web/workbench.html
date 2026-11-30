@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="workbench-theme.css">
   <link rel="stylesheet" href="reconstruction.css">
+  <link rel="stylesheet" href="restyle.css">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body>
@@ -63,6 +64,49 @@
       <p id="source-error" class="error" role="alert" hidden></p>
     </section>
     <section class="workflow-bar" aria-label="整套操作流程"><div class="workflow-heading"><strong id="workflow-title">整套剪烫染流程</strong><button id="workflow-example">载入剪烫染示例</button></div><div id="workflow-steps" class="workflow-steps"></div><div id="workflow-edit-actions" class="workflow-actions"><span>沿用选区追加</span><button id="workflow-add-cut">＋ 剪发</button><button id="workflow-add-perm">＋ 烫发</button><button id="workflow-add-dye">＋ 染发</button></div><button id="workflow-adopt" class="workflow-adopt" hidden>用整套步骤继续编辑</button><p id="workflow-hint">按顺序执行，生成一次即可连续回放全部步骤。</p></section>
+    <section id="restyle-panel" class="restyle-panel" aria-labelledby="restyle-title">
+      <div class="restyle-heading"><h2 id="restyle-title">按目标发型规划</h2><span class="eyebrow">AGENT · 步骤演示</span></div>
+      <p class="hint">选另一份头发作为目标发型，自动反推剪发、吹干定型和干剪的步骤；剪法可以载入编辑器继续改，整套步骤可以拍成逐步演示视频。<span id="restyle-source"></span></p>
+      <div id="restyle-demos-wrap" class="restyle-demos" hidden>
+        <div class="restyle-subhead"><h3>示例</h3><span class="hint">预先算好的结果，点开直接看步骤和演示视频，不用运行</span></div>
+        <ul id="restyle-demos" class="restyle-demo-list"></ul>
+      </div>
+      <h3 class="restyle-own">自己生成</h3>
+      <div class="restyle-form">
+        <label>目标发型<select id="restyle-target" aria-label="目标发型"></select></label>
+        <fieldset class="restyle-planner"><legend>规划方式</legend>
+          <label><input type="radio" name="restyle-planner" value="solver" checked> 规划器 · 几何求解，几分钟</label>
+          <label><input type="radio" name="restyle-planner" value="agent"> Agent · Claude Code 逐步决定</label>
+        </fieldset>
+        <label id="restyle-model-field" hidden>Agent 模型<select id="restyle-model"></select></label>
+        <label id="restyle-budget-field" hidden>预算上限（美元）<input id="restyle-budget" type="number" min="0.5" max="20" step="0.5" value="3"></label>
+        <label class="restyle-check"><input id="restyle-perm" type="checkbox"> 允许烫发（目标是卷发时勾选）</label>
+        <label id="restyle-request-field" class="restyle-wide" hidden>给 Agent 的说明（可选）<textarea id="restyle-request" maxlength="300" rows="2" placeholder="例如：刘海留到眉毛，后面收短"></textarea></label>
+      </div>
+      <div class="restyle-actions"><button id="restyle-plan" class="restyle-primary">生成剪发步骤</button><button id="restyle-film-editor" title="把编辑器里的当前方案拍成逐步演示视频（预览质量）">为编辑器方案生成演示视频</button></div>
+      <p id="restyle-capability" class="hint"></p>
+      <div id="restyle-job" class="restyle-job" hidden>
+        <div class="restyle-progress"><span id="restyle-job-label"></span><button id="restyle-cancel">取消</button></div>
+        <progress id="restyle-job-progress" max="1" value="0" aria-label="任务进度"></progress>
+        <p id="restyle-job-message" role="status"></p>
+        <details><summary>运行日志</summary><pre id="restyle-log"></pre></details>
+      </div>
+      <div id="restyle-result" class="restyle-result" hidden>
+        <div class="restyle-result-head"><h3 id="restyle-result-title"></h3><span id="restyle-result-meta" class="eyebrow"></span></div>
+        <div class="restyle-table"><table><thead><tr><th></th><th>轮廓 IoU</th><th>正面</th><th>侧面</th><th>顶面</th><th>宽度差</th></tr></thead><tbody id="restyle-metrics-body"></tbody></table></div>
+        <ol id="restyle-steps" class="restyle-steps"></ol>
+        <p id="restyle-agent-summary" class="hint" hidden></p>
+        <div class="restyle-actions"><button id="restyle-adopt">把剪法载入编辑器</button><button id="restyle-film-preview">生成演示视频 · 预览</button><button id="restyle-film-full">生成演示视频 · 完整</button><a id="restyle-download-plan" class="restyle-link" hidden download>下载完整方案 JSON</a></div>
+        <p id="restyle-adopt-note" class="hint"></p>
+      </div>
+      <div id="restyle-film" class="restyle-film" hidden>
+        <p id="restyle-film-title" class="eyebrow"></p>
+        <video id="restyle-video" controls playsinline preload="metadata"></video>
+        <div id="restyle-film-actions" class="restyle-actions" hidden><button id="restyle-film-adopt">把这个方案载入编辑器</button><span id="restyle-film-note" class="hint"></span></div>
+        <ol id="restyle-chapters" class="restyle-chapters"></ol>
+      </div>
+      <details class="restyle-history"><summary>以前的规划和演示视频</summary><button id="restyle-history-refresh">刷新</button><ul id="restyle-history"></ul></details>
+    </section>
     <section id="process-controls" class="process-controls"><div class="transport-heading"><span id="playback-status">过程回放</span><output id="process-time">0.0 / 0.0 s</output></div><div class="transport"><button id="process-replay" title="从第一步开始播放全部操作">从头播放整套流程</button><button id="process-play" class="play-button" disabled>播放全过程</button><label class="sr-only" for="process-seek">过程时间线</label><input id="process-seek" type="range" min="0" max="1" value="0" step="0.01" disabled><label class="sr-only" for="process-speed">播放速度</label><select id="process-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="process-follow" aria-pressed="true">跟随工具</button></div><div id="process-milestones"></div></section>
     <div class="stages-bar" id="comparison-stages" hidden><span class="eyebrow">逐步检查</span><div id="stages"></div></div>
     <div class="summary"><div><small>完整资产</small><strong id="total">—</strong><span>根发丝</span></div><div><small>剪短数量</small><strong id="cut-count">—</strong><span>根发丝</span></div><div><small>烫发作用</small><strong id="perm-count">—</strong><span>根次 · 累计</span></div><div><small>染色作用</small><strong id="dye-count">—</strong><span>根次 · 累计</span></div><div><small>独立检查</small><strong id="verified">—</strong><span id="verification-hint">发根 / 长度 / 材料坐标</span></div></div>
