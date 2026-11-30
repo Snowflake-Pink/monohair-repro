@@ -1,5 +1,7 @@
 {
   "about": "Built-in demos of the workbench's 按目标发型规划 panel: finished results shown without running anything. Paths are relative to the workbench's data root; demos whose files are not on this machine are skipped. Install with: python -m hair_ops.restyle_jobs install-demos",
+  "data": {"hf_repo": "PincoLi/monohair-repro", "hf_path": "restyle_demos",
+           "about": "The full planning results (runs/restyle/...) and head + hair assets (assets/...) the demos were made from, laid out as under the data root (about 1 GB). Needed to re-render a demo's film or load it into the editor; the demos themselves are in demos/restyle. Fetch with: python -m hair_ops.restyle_jobs fetch-demo-data"},
   "demos": [
     {"key": "ktq_long_to_ytz", "order": 1, "title": "长发剪短：ktq 长发 → ytz 的发型",
      "blurb": "规划器从一头长发反推沙龙剪法，再顺着目标发流吹干定型、干剪修形。",

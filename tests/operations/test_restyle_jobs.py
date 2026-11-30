@@ -181,3 +181,21 @@ def test_demos_install_from_finished_results_and_stay_out_of_the_history(planned
         assert not (clone / "runs").exists() or not any((clone / "runs").rglob("state.json"))
     finally:
         again.close()
+
+
+def test_fetched_demo_data_lands_in_place_without_overwriting(tmp_path):
+    from hair_ops.restyle_jobs import place_fetched
+    source, root = tmp_path / "download", tmp_path / "root"
+    for rel, text in (("assets/a/asset.json", "{}"), ("runs/restyle/x/plan.json", "{}"), ("assets/b/hair.hair", "new!")):
+        (source / rel).parent.mkdir(parents=True, exist_ok=True)
+        (source / rel).write_text(text)
+    (root / "assets/b").mkdir(parents=True)
+    (root / "assets/b/hair.hair").write_text("my own version")    # a local version: kept, reported
+    notes = []
+    placed, different = place_fetched(source, root, log=notes.append)
+    assert placed == ["assets/a/asset.json", "runs/restyle/x/plan.json"] and different == ["assets/b/hair.hair"]
+    assert (root / "assets/b/hair.hair").read_text() == "my own version" and notes == ["kept the local version: assets/b/hair.hair"]
+    (source / "elsewhere").mkdir()
+    (source / "elsewhere/x.txt").write_text("x")
+    with pytest.raises(ValueError, match="unexpected path"):
+        place_fetched(source, root)

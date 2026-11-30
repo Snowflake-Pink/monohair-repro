@@ -39,6 +39,7 @@ __pycache__/
 !/demos/restyle/*/*/*.mp4
 !/demos/restyle/*/*/*.jpg
 !/demos/restyle/*/*/*.npz
+/.hf_demo_data/
 
 # Machine-specific settings of the agent example scripts.
 /examples/agent/local.env

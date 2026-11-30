@@ -515,20 +515,26 @@ def frame(x, y, z, origin, scale=1.):
 
 
 def offscreen_context():
-    """A headless OpenGL context on the first EGL device that opens.
+    """A headless OpenGL context: on Linux the first EGL device that opens, elsewhere (or if none does) the platform's
+    own standalone context (CGL on macOS, WGL on Windows).
 
     On GPU nodes the first devices are often cards this process may not use, and software rendering comes last.
     To stay off the GPUs altogether, point __EGL_VENDOR_LIBRARY_FILENAMES at Mesa's vendor file
     (usually /usr/share/glvnd/egl_vendor.d/50_mesa.json).
     """
+    import sys
     import moderngl
     errors = []
-    for index in range(32):
+    for index in range(32 if sys.platform.startswith("linux") else 0):
         try:
             return moderngl.create_context(standalone=True, backend="egl", device_index=index)
         except Exception as error:
-            errors.append(f"device {index}: {error}")
-    raise RuntimeError("no usable EGL device (" + "; ".join(errors[:3]) + ")")
+            errors.append(f"EGL device {index}: {error}")
+    try:
+        return moderngl.create_context(standalone=True, require=330)
+    except Exception as error:
+        errors.append(f"default context: {error}")
+    raise RuntimeError("no usable OpenGL context (" + "; ".join(errors[:3] + errors[-1:]) + ")")
 
 
 # ---- props over a pass ---------------------------------------------------------------------------------------

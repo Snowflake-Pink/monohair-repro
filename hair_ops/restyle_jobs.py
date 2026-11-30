@@ -26,7 +26,8 @@ Built-in demos: `python -m hair_ops.restyle_jobs install-demos` turns the finish
 examples/restyle_demos.json (those present on this machine) into read-only completed jobs under demos/restyle/<key>/
 (tracked in git: 720p video, chapters, poster, plan, report, precomputed summary; relative paths), so a fresh clone
 shows their steps and films without running anything. They are listed by /api/restyle/demos and kept out of the history.
-Re-rendering a demo's film needs its full planning result (render_from), which only the machine that made it has.
+Re-rendering a demo's film needs its full planning result (render_from) and loading it into the editor needs its asset:
+`python -m hair_ops.restyle_jobs fetch-demo-data` downloads both from the Hugging Face repo named in the manifest.
 """
 from __future__ import annotations
 
@@ -236,6 +237,65 @@ def install_demos(root, manifest, *, out=DEMO_FOLDER, height=720, crf=23, only=N
         installed.append(key)
         log(f"{key}: installed ({film_state['size_mb']} MB, {film_state['duration_s']:.0f}s)")
     return installed
+
+
+def place_fetched(source, root, *, log=print):
+    """Move the files under `source` (a downloaded copy of the data root's layout) to the same places under `root`.
+    Only assets/ and runs/ are written; a file already there is kept (same size: already fetched; else: a local
+    version, reported). Returns (placed, kept_different)."""
+    source, root = Path(source), Path(root).resolve()
+    placed, different = [], []
+    for file in sorted(p for p in source.rglob("*") if p.is_file()):
+        rel = file.relative_to(source)
+        if rel.parts[0] not in ("assets", "runs") or ".." in rel.parts:
+            raise ValueError(f"unexpected path in the demo data: {rel.as_posix()}")
+        target = root / rel
+        if target.exists():
+            if target.stat().st_size != file.stat().st_size:
+                different.append(rel.as_posix())
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(file, target)
+        placed.append(rel.as_posix())
+    for rel in different:
+        log(f"kept the local version: {rel}")
+    return placed, different
+
+
+def fetch_demo_data(root, manifest, *, log=print):
+    """Download the data behind the demos (see the manifest's "data") into the data root; returns the files placed."""
+    try:
+        from huggingface_hub import HfApi, snapshot_download
+    except ImportError as error:
+        raise SystemExit("需要 huggingface_hub：pip install -e '.[demos]'") from error
+    data = io.read_json(manifest)["data"]
+    root = Path(root).resolve()
+    repo, prefix, kind = data["hf_repo"], data["hf_path"].strip("/"), data.get("hf_repo_type", "model")
+    wanted = [name for name in HfApi().list_repo_files(repo, repo_type=kind)
+              if name.startswith(prefix + "/") and not (root / name[len(prefix) + 1:]).exists()]
+    if not wanted:
+        log("all demo data is already here")
+        return []
+    staging = root / ".hf_demo_data"
+    log(f"downloading {len(wanted)} files from {repo}/{prefix} ...")
+    try:
+        snapshot_download(repo_id=repo, repo_type=kind, allow_patterns=wanted, local_dir=staging)
+        placed, _ = place_fetched(staging / prefix, root, log=log)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    log(f"placed {len(placed)} files under {root}; restart the workbench to use them")
+    return placed
+
+
+def _stop(process):
+    """Stop a job's command and what it started (its process group; on Windows only the command itself)."""
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(process.pid, signal.SIGTERM)
+        else:
+            process.terminate()
+    except (ProcessLookupError, OSError):
+        pass
 
 
 class Cancelled(RuntimeError):
@@ -634,10 +694,7 @@ class RestyleJobs:
         with self.lock:
             process = self.processes.get(job_id)
         if process and process.poll() is None:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            _stop(process)
         if state["status"] == "queued":
             self.update(job_id, status="cancelled", message="已取消")
         return self.snapshot(job_id)
@@ -647,10 +704,7 @@ class RestyleJobs:
             running = list(self.processes.values())
             self.cancelled.update(self.processes)
         for process in running:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            _stop(process)
         self.worker.shutdown(wait=False, cancel_futures=True)
 
 
@@ -664,7 +718,13 @@ def main(argv=None):
     demos.add_argument("--height", type=int, default=720, help="视频重新编码的高度；0 表示原样复制")
     demos.add_argument("--crf", type=int, default=23)
     demos.add_argument("--only", nargs="*", help="只装这些 key")
+    fetch = sub.add_parser("fetch-demo-data", help="从 Hugging Face 下载示例的完整规划数据和头发资产（约 1 GB），放到数据根目录下")
+    fetch.add_argument("--manifest", default=str(CODE_ROOT / "examples/restyle_demos.json"))
+    fetch.add_argument("--root", default=".", help="工作台的数据根目录（serve --root）")
     args = parser.parse_args(argv)
+    if args.command == "fetch-demo-data":
+        fetch_demo_data(args.root, args.manifest)
+        return 0
     installed = install_demos(args.root, args.manifest, out=args.out, height=args.height, crf=args.crf, only=args.only)
     print(f"{len(installed)} demos installed: {', '.join(installed)}; restart the workbench to list them")
     return 0
