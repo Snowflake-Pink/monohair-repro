@@ -1,0 +1,133 @@
+{
+  "id": "6a5f7875d4285d499b01ab6c707f9df0",
+  "kind": "plan",
+  "status": "completed",
+  "progress": 1.0,
+  "message": "示例：预先算好的结果",
+  "log": [],
+  "created_at": "2026-11-29T22:58:11",
+  "planner": "solver",
+  "asset_id": "ktq_head",
+  "target_id": "ytz_head",
+  "perm": false,
+  "result_dir": ".",
+  "render_from": "runs/restyle/ktq_to_ytz",
+  "summary": {
+    "title": "剪发 + 吹干定型：换成 ytz 的发型",
+    "steps": [
+      {
+        "id": "s01_lifted",
+        "type": "cut_lifted",
+        "title": "侧向拉出剪 · 后区",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 27.775245428984224,
+        "editable": true
+      },
+      {
+        "id": "styling",
+        "type": "styling",
+        "title": "吹干定型",
+        "phase": "定型",
+        "editable": false,
+        "purpose": "剪不能改变头发的走向，走向靠吹干定型：顺着目标发型的发流，从脸前开始绕头一周，每一区边梳边吹，从发根顺到发尾。"
+      },
+      {
+        "id": "dry_trim",
+        "type": "cut_length",
+        "title": "干剪修形",
+        "phase": "修形",
+        "purpose": "定型以后拿结果对照目标的三维轮廓：哪一缕伸出了目标的范围，就从那里剪掉。要剪掉的部分先用红色标出。",
+        "mean_removed_mm": null,
+        "editable": false
+      }
+    ],
+    "editable_plan": {
+      "schema_version": "1.0",
+      "asset_id": "ktq_head",
+      "units": "mm",
+      "coordinate_system": "blender_z_up_centered_v1",
+      "operations": [
+        {
+          "id": "s01_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 143.085,
+          "overdirection_deg": -62.375,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              99.283,
+              -36.567,
+              276.546
+            ],
+            "normal": [
+              -0.335308,
+              0.123497,
+              -0.933979
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "regions": [
+              "back"
+            ]
+          }
+        }
+      ]
+    },
+    "has_dry_trim": true,
+    "has_styling": true,
+    "perm": false,
+    "metrics": {
+      "before": {
+        "iou_mean": 0.803,
+        "iou": {
+          "正面": 0.819,
+          "侧面": 0.781,
+          "顶面": 0.809
+        },
+        "width_error_mm": 14.5
+      },
+      "cut_only": {
+        "iou_mean": 0.802,
+        "iou": {
+          "正面": 0.824,
+          "侧面": 0.773,
+          "顶面": 0.809
+        },
+        "width_error_mm": 14.7
+      },
+      "result": {
+        "iou_mean": 0.923,
+        "iou": {
+          "正面": 0.939,
+          "侧面": 0.904,
+          "顶面": 0.926
+        },
+        "width_error_mm": 10.9
+      },
+      "ceiling": {
+        "iou_mean": 0.975,
+        "iou": {
+          "正面": 0.979,
+          "侧面": 0.958,
+          "顶面": 0.988
+        },
+        "width_error_mm": 2.7
+      }
+    },
+    "target_length_mm": {
+      "p10": 28.757491043098298,
+      "p50": 68.04649455224305,
+      "p90": 136.22795275646553
+    },
+    "agent": null
+  },
+  "demo": {
+    "key": "ktq_to_ytz",
+    "order": 5,
+    "title": "发型互换：ktq → ytz 的发型",
+    "blurb": "两位同学的发型互换，规划器求剪法，再吹干定型、干剪修形。",
+    "film_job": "78a757b15a3d53e89f62ffd1a50d6fe8"
+  }
+}

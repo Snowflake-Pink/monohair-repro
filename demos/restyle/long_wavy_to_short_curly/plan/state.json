@@ -1,0 +1,526 @@
+{
+  "id": "b88b92d5cc225aa0a936d4281a4c81cb",
+  "kind": "plan",
+  "status": "completed",
+  "progress": 1.0,
+  "message": "示例：预先算好的结果",
+  "log": [],
+  "created_at": "2026-11-29T22:58:11",
+  "planner": "solver",
+  "asset_id": "me_big_wavy1",
+  "target_id": "short_curly1",
+  "perm": true,
+  "result_dir": ".",
+  "render_from": "runs/restyle/me_to_short_curly1",
+  "summary": {
+    "title": "剪 + 烫成短卷发",
+    "steps": [
+      {
+        "id": "s01_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 180° · 整头",
+        "phase": "去长度",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。烫后会回缩，这里按回缩留了长度。",
+        "mean_removed_mm": 150.2811884486577,
+        "editable": true
+      },
+      {
+        "id": "s02_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 7° · 下部",
+        "phase": "去长度",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。烫后会回缩，这里按回缩留了长度。",
+        "mean_removed_mm": 122.3631633696979,
+        "editable": true
+      },
+      {
+        "id": "s03_lifted",
+        "type": "cut_lifted",
+        "title": "侧向拉出剪 · 左后半圈",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。烫后会回缩，这里按回缩留了长度。",
+        "mean_removed_mm": 20.9174371382256,
+        "editable": true
+      },
+      {
+        "id": "s04_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 41° · 前、左、右区",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。烫后会回缩，这里按回缩留了长度。",
+        "mean_removed_mm": 63.339201327492056,
+        "editable": true
+      },
+      {
+        "id": "s05_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 9° · 前侧 · 中部",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。烫后会回缩，这里按回缩留了长度。",
+        "mean_removed_mm": 70.36987307682486,
+        "editable": true
+      },
+      {
+        "id": "s06_stationary",
+        "type": "cut_lifted",
+        "title": "拉向一点剪 · 顶部",
+        "phase": "修层次",
+        "purpose": "把这一区的发片都拉向同一点剪齐，做出由短到长的层次。烫后会回缩，这里按回缩留了长度。",
+        "mean_removed_mm": 60.1544651237489,
+        "editable": true
+      },
+      {
+        "id": "s07_stationary",
+        "type": "cut_lifted",
+        "title": "拉向一点剪 · 顶部",
+        "phase": "修层次",
+        "purpose": "把这一区的发片都拉向同一点剪齐，做出由短到长的层次。烫后会回缩，这里按回缩留了长度。",
+        "mean_removed_mm": 18.615274400920644,
+        "editable": true
+      },
+      {
+        "id": "s08_uniform",
+        "type": "cut_length",
+        "title": "统一长度 · 后、左、右区 · 顶部",
+        "phase": "修层次",
+        "purpose": "把还长于 262 mm 的头发统一剪到这个长度，收掉剩下的长发。",
+        "mean_removed_mm": 41.50988997551518,
+        "editable": true
+      },
+      {
+        "id": "perm_fringe",
+        "type": "perm",
+        "title": "烫发 · 14 mm 卷杠",
+        "phase": "烫发",
+        "editable": true
+      },
+      {
+        "id": "perm_top",
+        "type": "perm",
+        "title": "烫发 · 12 mm 卷杠",
+        "phase": "烫发",
+        "editable": true
+      },
+      {
+        "id": "perm_left",
+        "type": "perm",
+        "title": "烫发 · 14 mm 卷杠",
+        "phase": "烫发",
+        "editable": true
+      },
+      {
+        "id": "perm_right",
+        "type": "perm",
+        "title": "烫发 · 20 mm 卷杠",
+        "phase": "烫发",
+        "editable": true
+      },
+      {
+        "id": "perm_back",
+        "type": "perm",
+        "title": "烫发 · 12 mm 卷杠",
+        "phase": "烫发",
+        "editable": true
+      },
+      {
+        "id": "dry_trim",
+        "type": "cut_length",
+        "title": "干剪修形",
+        "phase": "修形",
+        "purpose": "定型以后拿结果对照目标的三维轮廓：哪一卷伸出了目标的范围，就从那里剪掉。要剪掉的部分先用红色标出。",
+        "mean_removed_mm": null,
+        "editable": false
+      }
+    ],
+    "editable_plan": {
+      "schema_version": "1.0",
+      "asset_id": "me_big_wavy1",
+      "units": "mm",
+      "coordinate_system": "blender_z_up_centered_v1",
+      "operations": [
+        {
+          "id": "s01_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 180.0,
+          "overdirection_deg": -6.938,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              257.227,
+              -238.833,
+              246.025
+            ],
+            "normal": [
+              0.600096,
+              -0.557183,
+              0.573962
+            ]
+          },
+          "min_keep_length_mm": 20.0
+        },
+        {
+          "id": "s02_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 6.878,
+          "overdirection_deg": -31.143,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              9.115,
+              45.184,
+              -7.226
+            ],
+            "normal": [
+              0.195369,
+              0.968425,
+              -0.154866
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "root_height_mm": [
+              389.0,
+              439.8
+            ]
+          }
+        },
+        {
+          "id": "s03_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 137.326,
+          "overdirection_deg": -44.923,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              102.866,
+              30.38,
+              -18.927
+            ],
+            "normal": [
+              -0.944457,
+              -0.278934,
+              0.173775
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "azimuth_deg": [
+              296.4,
+              146.6
+            ]
+          }
+        },
+        {
+          "id": "s04_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 40.517,
+          "overdirection_deg": -151.363,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              -17.419,
+              86.873,
+              4.372
+            ],
+            "normal": [
+              -0.196365,
+              0.979292,
+              0.04928
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "regions": [
+              "front",
+              "left",
+              "right"
+            ]
+          }
+        },
+        {
+          "id": "s05_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 9.322,
+          "overdirection_deg": -86.946,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              120.166,
+              68.661,
+              311.231
+            ],
+            "normal": [
+              -0.352791,
+              -0.20158,
+              -0.913731
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "azimuth_deg": [
+              231.0,
+              267.2
+            ],
+            "root_height_mm": [
+              444.2,
+              468.3
+            ]
+          }
+        },
+        {
+          "id": "s06_stationary",
+          "type": "cut_lifted",
+          "guide": {
+            "type": "stationary",
+            "point_mm": [
+              -109.755,
+              174.724,
+              570.809
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "root_height_mm": [
+              477.6,
+              507.0
+            ]
+          }
+        },
+        {
+          "id": "s07_stationary",
+          "type": "cut_lifted",
+          "guide": {
+            "type": "stationary",
+            "point_mm": [
+              -101.309,
+              -195.192,
+              199.04
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "root_height_mm": [
+              477.6,
+              507.0
+            ]
+          }
+        },
+        {
+          "id": "s08_uniform",
+          "type": "cut_length",
+          "length_mm": 261.621,
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "regions": [
+              "back",
+              "left",
+              "right"
+            ],
+            "root_height_mm": [
+              459.9,
+              507.0
+            ]
+          }
+        },
+        {
+          "id": "perm_fringe",
+          "type": "perm",
+          "selection": {
+            "azimuth_deg": [
+              220.0,
+              320.0
+            ],
+            "root_height_mm": [
+              410,
+              525
+            ]
+          },
+          "rod_diameter_mm": 14.0,
+          "wrap": "spiral",
+          "pitch_mm": 70.0,
+          "handedness": 1,
+          "direction": "inward",
+          "time_s": 1200.0,
+          "root_protect_mm": 18.0,
+          "transition_mm": 12.0,
+          "zone": {
+            "start_fraction": 0.0,
+            "end_fraction": 1.0
+          },
+          "base_placement": "on_base"
+        },
+        {
+          "id": "perm_top",
+          "type": "perm",
+          "selection": {
+            "root_height_mm": [
+              457,
+              525
+            ],
+            "azimuth_deg": [
+              320.0,
+              220.0
+            ]
+          },
+          "rod_diameter_mm": 12.0,
+          "wrap": "spiral",
+          "pitch_mm": 60.0,
+          "handedness": 1,
+          "direction": "inward",
+          "time_s": 1200.0,
+          "root_protect_mm": 18.0,
+          "transition_mm": 12.0,
+          "zone": {
+            "start_fraction": 0.0,
+            "end_fraction": 1.0
+          },
+          "base_placement": "on_base"
+        },
+        {
+          "id": "perm_left",
+          "type": "perm",
+          "selection": {
+            "regions": [
+              "left"
+            ],
+            "root_height_mm": [
+              -200,
+              457
+            ],
+            "azimuth_deg": [
+              320.0,
+              220.0
+            ]
+          },
+          "rod_diameter_mm": 14.0,
+          "wrap": "spiral",
+          "pitch_mm": 70.0,
+          "handedness": -1,
+          "direction": "inward",
+          "time_s": 1200.0,
+          "root_protect_mm": 18.0,
+          "transition_mm": 12.0,
+          "zone": {
+            "start_fraction": 0.0,
+            "end_fraction": 1.0
+          },
+          "base_placement": "on_base"
+        },
+        {
+          "id": "perm_right",
+          "type": "perm",
+          "selection": {
+            "regions": [
+              "right"
+            ],
+            "root_height_mm": [
+              -200,
+              457
+            ],
+            "azimuth_deg": [
+              320.0,
+              220.0
+            ]
+          },
+          "rod_diameter_mm": 20.0,
+          "wrap": "spiral",
+          "pitch_mm": 100.0,
+          "handedness": 1,
+          "direction": "inward",
+          "time_s": 1200.0,
+          "root_protect_mm": 18.0,
+          "transition_mm": 12.0,
+          "zone": {
+            "start_fraction": 0.0,
+            "end_fraction": 1.0
+          },
+          "base_placement": "on_base"
+        },
+        {
+          "id": "perm_back",
+          "type": "perm",
+          "selection": {
+            "regions": [
+              "back"
+            ],
+            "root_height_mm": [
+              -200,
+              457
+            ],
+            "azimuth_deg": [
+              320.0,
+              220.0
+            ]
+          },
+          "rod_diameter_mm": 12.0,
+          "wrap": "spiral",
+          "pitch_mm": 60.0,
+          "handedness": 1,
+          "direction": "inward",
+          "time_s": 1200.0,
+          "root_protect_mm": 18.0,
+          "transition_mm": 12.0,
+          "zone": {
+            "start_fraction": 0.0,
+            "end_fraction": 1.0
+          },
+          "base_placement": "on_base"
+        }
+      ]
+    },
+    "has_dry_trim": true,
+    "has_styling": true,
+    "perm": true,
+    "metrics": {
+      "before": {
+        "iou_mean": 0.452,
+        "iou": {
+          "正面": 0.403,
+          "侧面": 0.398,
+          "顶面": 0.556
+        },
+        "width_error_mm": 29.3
+      },
+      "cut_only": {
+        "iou_mean": 0.588,
+        "iou": {
+          "正面": 0.546,
+          "侧面": 0.536,
+          "顶面": 0.681
+        },
+        "width_error_mm": 19.8
+      },
+      "result": {
+        "iou_mean": 0.846,
+        "iou": {
+          "正面": 0.843,
+          "侧面": 0.832,
+          "顶面": 0.864
+        },
+        "width_error_mm": 8.4
+      },
+      "ceiling": {
+        "iou_mean": 0.943,
+        "iou": {
+          "正面": 0.935,
+          "侧面": 0.947,
+          "顶面": 0.948
+        },
+        "width_error_mm": 3.5
+      }
+    },
+    "target_length_mm": {
+      "p10": 51.55030431551054,
+      "p50": 87.8144760068445,
+      "p90": 125.43394933761654
+    },
+    "agent": null
+  },
+  "demo": {
+    "key": "long_wavy_to_short_curly",
+    "order": 2,
+    "title": "长卷发 → 短卷发：剪 + 烫 + 定型",
+    "blurb": "大波浪长发先剪短，再分区上卷杠烫发，最后定型、干剪，接近目标短卷发。",
+    "film_job": "ded21780443254069ca52d58e41e54f6"
+  }
+}

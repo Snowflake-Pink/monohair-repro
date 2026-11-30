@@ -1,0 +1,20 @@
+{
+  "id": "7fd3deda22f05ecca49f92e1acbe42c2",
+  "kind": "film",
+  "status": "completed",
+  "progress": 1.0,
+  "message": "示例：预先算好的结果",
+  "log": [],
+  "created_at": "2026-11-29T22:58:11",
+  "quality": "full",
+  "video": "film_full.mp4",
+  "chapters": "film_full.chapters.json",
+  "poster": "poster.jpg",
+  "size_mb": 31.0,
+  "duration_s": 195.93,
+  "plan_job": "0676cb6416465fe0bf091deb86ea8d64",
+  "asset_id": "ktq_long",
+  "target_id": "ytz_head",
+  "planner": "solver",
+  "demo_of": "ktq_long_to_ytz"
+}

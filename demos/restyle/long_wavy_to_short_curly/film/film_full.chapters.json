@@ -1,0 +1,112 @@
+{
+  "duration": 228.55,
+  "displayed_strands": 80000,
+  "total_strands": 145304,
+  "chapters": [
+    {
+      "kind": "target",
+      "title": "目标发型",
+      "start": 0.0
+    },
+    {
+      "kind": "intro",
+      "title": "原始发型",
+      "start": 6.0
+    },
+    {
+      "kind": "sections",
+      "title": "分区",
+      "start": 9.8
+    },
+    {
+      "kind": "cut",
+      "title": "提拉 180° · 整头",
+      "phase": "去长度",
+      "start": 15.0,
+      "share": 0.1665,
+      "removed_mm": 147.9
+    },
+    {
+      "kind": "cut",
+      "title": "提拉 7° · 下部",
+      "phase": "去长度",
+      "start": 38.31,
+      "share": 0.0262,
+      "removed_mm": 109.1
+    },
+    {
+      "kind": "cut",
+      "title": "侧向拉出剪 · 左后半圈",
+      "phase": "修层次",
+      "start": 51.68,
+      "share": 0.0591,
+      "removed_mm": 20.4
+    },
+    {
+      "kind": "cut",
+      "title": "提拉 41° · 前、左、右区",
+      "phase": "修层次",
+      "start": 67.55,
+      "share": 0.0116,
+      "removed_mm": 60.9
+    },
+    {
+      "kind": "cut",
+      "title": "提拉 9° · 前侧 · 中部",
+      "phase": "修层次",
+      "start": 85.08,
+      "share": 0.0092,
+      "removed_mm": 64.3
+    },
+    {
+      "kind": "cut",
+      "title": "拉向一点剪 · 顶部",
+      "phase": "修层次",
+      "start": 93.45,
+      "share": 0.0181,
+      "removed_mm": 83.6
+    },
+    {
+      "kind": "cut",
+      "title": "拉向一点剪 · 顶部",
+      "phase": "修层次",
+      "start": 108.49,
+      "share": 0.0013,
+      "removed_mm": 7.5
+    },
+    {
+      "kind": "cut",
+      "title": "统一长度 · 后、左、右区 · 顶部",
+      "phase": "修层次",
+      "start": 123.52,
+      "share": 0.0077,
+      "removed_mm": 41.2
+    },
+    {
+      "kind": "perm",
+      "title": "烫发 + 定型",
+      "phase": "烫发",
+      "start": 136.89,
+      "share": 0.6872,
+      "removed_mm": 0.0
+    },
+    {
+      "kind": "trim",
+      "title": "干剪修形",
+      "phase": "修形",
+      "start": 194.58,
+      "share": 0.3235,
+      "removed_mm": 65.4
+    },
+    {
+      "kind": "outro",
+      "title": "剪前 / 剪后",
+      "start": 208.55
+    },
+    {
+      "kind": "compare",
+      "title": "结果与目标",
+      "start": 216.55
+    }
+  ]
+}

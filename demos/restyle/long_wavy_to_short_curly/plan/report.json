@@ -1,0 +1,655 @@
+{
+  "source": "assets/me_big_wavy1/asset.json",
+  "target": "assets/short_curly1/asset.json",
+  "target_style": {
+    "target": "short_curly1",
+    "registration": {
+      "scale": 0.8638019536602976,
+      "rotation_deg": 16.343855745892963,
+      "translation_m": [
+        0.00336730724569676,
+        0.4389211726570643,
+        -0.3802260947163695
+      ],
+      "icp_rmse_m": 0.00248799577033164
+    },
+    "target_rooted_strands": 124227,
+    "root_reach_mm": 8.747727393372042,
+    "length_mm": {
+      "p10": 51.55030431551054,
+      "p50": 87.8144760068445,
+      "p90": 125.43394933761654
+    },
+    "curl_radius_mm": {
+      "p25": 7.0725946224835905,
+      "p50": 8.99630032145999,
+      "p75": 11.273508342654553
+    },
+    "curl_pitch_mm": {
+      "p25": 80.63098777086037,
+      "p50": 88.74270570232167,
+      "p75": 100.02841014438906
+    },
+    "method": "95% quantile of the arc lengths of the 384 nearest target roots (reach about 9 mm; the target has many short fragments, its long strands set the visible length); curl = median over the 32 nearest of each strand's median curvature and |torsion| beyond each strand's first third (3 mm smoothing); both smoothed over the scalp (sigma 12 mm)"
+  },
+  "planning": {
+    "zones": {
+      "fringe": {
+        "name": "刘海区",
+        "strands": 32396,
+        "target_curvature": 29.48087167109069,
+        "target_curl_radius_mm": 9.20374872148583,
+        "target_curl_pitch_mm": 94.76679173647705,
+        "rod_mm": 14,
+        "rod_exact_mm": 13.528866528422387,
+        "rod_pitch_mm": 70.0,
+        "setting": 0.7349650092488792,
+        "settled_radius_mm": 9.524262940291363,
+        "settled_pitch_mm": 95.24262940291362,
+        "placement": "on_base",
+        "styled_root_elevation_deg": 54.31533970643612
+      },
+      "top": {
+        "name": "顶区",
+        "strands": 47520,
+        "target_curvature": 31.282976485674872,
+        "target_curl_radius_mm": 8.673552373615678,
+        "target_curl_pitch_mm": 89.30760239977164,
+        "rod_mm": 12,
+        "rod_exact_mm": 12.749515000990169,
+        "rod_pitch_mm": 60.0,
+        "setting": 0.7349650092488792,
+        "settled_radius_mm": 8.16365394882117,
+        "settled_pitch_mm": 81.63653948821168,
+        "placement": "on_base",
+        "styled_root_elevation_deg": 53.31443197903596
+      },
+      "left": {
+        "name": "左侧区",
+        "strands": 11671,
+        "target_curvature": 30.522957330830913,
+        "target_curl_radius_mm": 8.889523122224354,
+        "target_curl_pitch_mm": 91.5313544353732,
+        "rod_mm": 14,
+        "rod_exact_mm": 13.066976887487495,
+        "rod_pitch_mm": 70.0,
+        "setting": 0.7349650092488792,
+        "settled_radius_mm": 9.524262940291363,
+        "settled_pitch_mm": 95.24262940291362,
+        "placement": "on_base",
+        "styled_root_elevation_deg": 44.59212780922254
+      },
+      "right": {
+        "name": "右侧区",
+        "strands": 22475,
+        "target_curvature": 20.905999189753175,
+        "target_curl_radius_mm": 12.978788169286839,
+        "target_curl_pitch_mm": 133.63664661545613,
+        "rod_mm": 20,
+        "rod_exact_mm": 19.07791033375829,
+        "rod_pitch_mm": 100.0,
+        "setting": 0.7349650092488792,
+        "settled_radius_mm": 13.606089914701949,
+        "settled_pitch_mm": 136.06089914701948,
+        "placement": "on_base",
+        "styled_root_elevation_deg": 50.48735501254499
+      },
+      "back": {
+        "name": "后区",
+        "strands": 31242,
+        "target_curvature": 34.503823953369256,
+        "target_curl_radius_mm": 7.863897500688275,
+        "target_curl_pitch_mm": 80.97095642615709,
+        "rod_mm": 12,
+        "rod_exact_mm": 11.559378998651193,
+        "rod_pitch_mm": 60.0,
+        "setting": 0.7349650092488792,
+        "settled_radius_mm": 8.16365394882117,
+        "settled_pitch_mm": 81.63653948821168,
+        "placement": "on_base",
+        "styled_root_elevation_deg": 49.04771139861222
+      }
+    },
+    "helix_steepness": 1.6387456679049366,
+    "lengths": {
+      "exit_mm": {
+        "p10": 6.863979606871866,
+        "p50": 69.72535072938818,
+        "p90": 168.0
+      },
+      "wanted_mm": {
+        "p10": 6.863979606871866,
+        "p50": 72.32645135206425,
+        "p90": 185.91082149417127
+      },
+      "too_short_fraction": 0.6851979298574025,
+      "rule": "cut where the styled path leaves the target's hair volume, plus the length the curl takes up"
+    },
+    "trim_margin_mm": 30.0,
+    "cut_fit": {
+      "metrics": {
+        "strands": 4000,
+        "mean_abs_mm": 20.764543557043304,
+        "rmse_mm": 45.40353583856662,
+        "p95_abs_mm": 109.47135350331256,
+        "max_abs_mm": 344.5750525821968,
+        "within_tol_fraction": 0.67475,
+        "too_long_fraction": 0.3215,
+        "too_long_mean_mm": 20.69551166223098,
+        "too_short_fraction": 0.00375,
+        "too_short_max_mm": 45.178548459381076,
+        "needs_cut_fraction": 0.32375,
+        "removal_done_fraction": 0.6085850496148076,
+        "tol_mm": 2.0
+      },
+      "steps": [
+        {
+          "id": "s01_lifted",
+          "type": "cut_lifted",
+          "family": "lifted",
+          "section": "整头",
+          "changed_strands": 659,
+          "mean_removed_mm": 150.2811884486577
+        },
+        {
+          "id": "s02_lifted",
+          "type": "cut_lifted",
+          "family": "lifted",
+          "section": "发根高度 389–440 mm",
+          "changed_strands": 107,
+          "mean_removed_mm": 122.3631633696979
+        },
+        {
+          "id": "s03_lifted",
+          "type": "cut_lifted",
+          "family": "lifted",
+          "section": "方位角 296°–147°",
+          "changed_strands": 233,
+          "mean_removed_mm": 20.9174371382256
+        },
+        {
+          "id": "s04_lifted",
+          "type": "cut_lifted",
+          "family": "lifted",
+          "section": "前区、左区、右区",
+          "changed_strands": 41,
+          "mean_removed_mm": 63.339201327492056
+        },
+        {
+          "id": "s05_lifted",
+          "type": "cut_lifted",
+          "family": "lifted",
+          "section": "方位角 231°–267°，发根高度 444–468 mm",
+          "changed_strands": 48,
+          "mean_removed_mm": 70.36987307682486
+        },
+        {
+          "id": "s06_stationary",
+          "type": "cut_lifted",
+          "family": "stationary",
+          "section": "发根高度 478–507 mm",
+          "changed_strands": 79,
+          "mean_removed_mm": 60.1544651237489
+        },
+        {
+          "id": "s07_stationary",
+          "type": "cut_lifted",
+          "family": "stationary",
+          "section": "发根高度 478–507 mm",
+          "changed_strands": 3,
+          "mean_removed_mm": 18.615274400920644
+        },
+        {
+          "id": "s08_uniform",
+          "type": "cut_length",
+          "family": "uniform",
+          "section": "后区、左区、右区，发根高度 460–507 mm",
+          "changed_strands": 29,
+          "mean_removed_mm": 41.50988997551518
+        }
+      ],
+      "seconds": 22.623748302459717
+    }
+  },
+  "result": {
+    "iou": {
+      "正面": 0.8432879952690716,
+      "侧面": 0.8316132202973339,
+      "顶面": 0.864406779661017
+    },
+    "iou_mean": 0.8464359984091407,
+    "hemline_mm": {
+      "左": {
+        "result": 381.5,
+        "target": 399.5
+      },
+      "左后": {
+        "result": 344.9,
+        "target": 358.2
+      },
+      "后": {
+        "result": 389.7,
+        "target": 365.7
+      },
+      "右后": {
+        "result": 405.7,
+        "target": 371.1
+      },
+      "右": {
+        "result": 389.6,
+        "target": 381.9
+      },
+      "右前": {
+        "result": 383.2,
+        "target": 399.7
+      },
+      "前": {
+        "result": 455.9,
+        "target": 453.5
+      },
+      "左前": {
+        "result": 449.3,
+        "target": 438.0
+      }
+    },
+    "width_mm": {
+      "左": {
+        "result": 139.7,
+        "target": 135.8
+      },
+      "左后": {
+        "result": 141.8,
+        "target": 143.2
+      },
+      "后": {
+        "result": 137.6,
+        "target": 132.9
+      },
+      "右后": {
+        "result": 120.1,
+        "target": 127.8
+      },
+      "右": {
+        "result": 113.6,
+        "target": 108.2
+      },
+      "右前": {
+        "result": 130.8,
+        "target": 117.7
+      },
+      "前": {
+        "result": 129.7,
+        "target": 150.5
+      },
+      "左前": {
+        "result": 146.9,
+        "target": 157.3
+      }
+    },
+    "hemline_error_mm": 15.965290752015619,
+    "width_error_mm": 8.4147678898723,
+    "top_mm": {
+      "result": 527.3114575250518,
+      "target": 526.1069523295807
+    },
+    "curl": {
+      "result": {
+        "curvature_p50": 45.011226813876355,
+        "radius_mm_p50": 10.828124455909181,
+        "pitch_mm_p50": 64.79518647649957,
+        "strands": 3829
+      },
+      "target": {
+        "curvature_p50": 28.973196794020822,
+        "radius_mm_p50": 8.341291811605585,
+        "pitch_mm_p50": 76.15769616597558,
+        "strands": 3711
+      }
+    },
+    "length_vs_goal_mm": {
+      "mean_abs": 0.14235465980971782,
+      "p90_abs": 0.0,
+      "too_short_over_2mm": 0.004817486098111545
+    },
+    "salon_cuts_vs_goal_mm": {
+      "mean_abs": 21.36326551656967,
+      "left_for_trim_mean": 21.220910856759954,
+      "too_short_over_2mm": 0.004817486098111545
+    }
+  },
+  "without_styling": {
+    "iou": {
+      "正面": 0.6112799729821007,
+      "侧面": 0.6248500599760096,
+      "顶面": 0.6603086447853599
+    },
+    "iou_mean": 0.63214622591449,
+    "hemline_mm": {
+      "左": {
+        "result": 373.3,
+        "target": 399.5
+      },
+      "左后": {
+        "result": 347.3,
+        "target": 358.2
+      },
+      "后": {
+        "result": 327.0,
+        "target": 365.7
+      },
+      "右后": {
+        "result": 405.5,
+        "target": 371.1
+      },
+      "右": {
+        "result": 407.7,
+        "target": 381.9
+      },
+      "右前": {
+        "result": 402.4,
+        "target": 399.7
+      },
+      "前": {
+        "result": 466.3,
+        "target": 453.5
+      },
+      "左前": {
+        "result": 429.4,
+        "target": 438.0
+      }
+    },
+    "width_mm": {
+      "左": {
+        "result": 149.9,
+        "target": 135.8
+      },
+      "左后": {
+        "result": 174.2,
+        "target": 143.2
+      },
+      "后": {
+        "result": 180.1,
+        "target": 132.9
+      },
+      "右后": {
+        "result": 137.5,
+        "target": 127.8
+      },
+      "右": {
+        "result": 130.3,
+        "target": 108.2
+      },
+      "右前": {
+        "result": 139.4,
+        "target": 117.7
+      },
+      "前": {
+        "result": 107.3,
+        "target": 150.5
+      },
+      "左前": {
+        "result": 117.9,
+        "target": 157.3
+      }
+    },
+    "hemline_error_mm": 20.0104242730393,
+    "width_error_mm": 28.57260799474971,
+    "top_mm": {
+      "result": 530.597827659654,
+      "target": 526.1069523295807
+    }
+  },
+  "cut_only": {
+    "iou": {
+      "正面": 0.5464564107158857,
+      "侧面": 0.5356140585326741,
+      "顶面": 0.6809537600154455
+    },
+    "iou_mean": 0.5876747430880017,
+    "hemline_mm": {
+      "左": {
+        "result": 341.8,
+        "target": 399.5
+      },
+      "左后": {
+        "result": 324.7,
+        "target": 358.2
+      },
+      "后": {
+        "result": 300.7,
+        "target": 365.7
+      },
+      "右后": {
+        "result": 395.8,
+        "target": 371.1
+      },
+      "右": {
+        "result": 395.2,
+        "target": 381.9
+      },
+      "右前": {
+        "result": 383.5,
+        "target": 399.7
+      },
+      "前": {
+        "result": 463.7,
+        "target": 453.5
+      },
+      "左前": {
+        "result": 412.9,
+        "target": 438.0
+      }
+    },
+    "width_mm": {
+      "左": {
+        "result": 136.5,
+        "target": 135.8
+      },
+      "左后": {
+        "result": 167.4,
+        "target": 143.2
+      },
+      "后": {
+        "result": 163.0,
+        "target": 132.9
+      },
+      "右后": {
+        "result": 126.0,
+        "target": 127.8
+      },
+      "右": {
+        "result": 118.3,
+        "target": 108.2
+      },
+      "右前": {
+        "result": 128.7,
+        "target": 117.7
+      },
+      "前": {
+        "result": 106.8,
+        "target": 150.5
+      },
+      "左前": {
+        "result": 120.1,
+        "target": 157.3
+      }
+    },
+    "hemline_error_mm": 30.72800250831743,
+    "width_error_mm": 19.837841889628745,
+    "top_mm": {
+      "result": 518.484685438943,
+      "target": 526.1069523295807
+    }
+  },
+  "before": {
+    "iou": {
+      "正面": 0.40312034699294363,
+      "侧面": 0.397523301386556,
+      "顶面": 0.5559089322421751
+    },
+    "iou_mean": 0.4521841935405582,
+    "hemline_mm": {
+      "左": {
+        "result": 240.3,
+        "target": 399.5
+      },
+      "左后": {
+        "result": 273.8,
+        "target": 358.2
+      },
+      "后": {
+        "result": 235.4,
+        "target": 365.7
+      },
+      "右后": {
+        "result": 281.7,
+        "target": 371.1
+      },
+      "右": {
+        "result": 377.8,
+        "target": 381.9
+      },
+      "右前": {
+        "result": 358.5,
+        "target": 399.7
+      },
+      "前": {
+        "result": 464.5,
+        "target": 453.5
+      },
+      "左前": {
+        "result": 365.0,
+        "target": 438.0
+      }
+    },
+    "width_mm": {
+      "左": {
+        "result": 154.2,
+        "target": 135.8
+      },
+      "左后": {
+        "result": 178.2,
+        "target": 143.2
+      },
+      "后": {
+        "result": 173.7,
+        "target": 132.9
+      },
+      "右后": {
+        "result": 156.8,
+        "target": 127.8
+      },
+      "右": {
+        "result": 126.2,
+        "target": 108.2
+      },
+      "右前": {
+        "result": 133.3,
+        "target": 117.7
+      },
+      "前": {
+        "result": 105.6,
+        "target": 150.5
+      },
+      "左前": {
+        "result": 124.9,
+        "target": 157.3
+      }
+    },
+    "hemline_error_mm": 74.07948766203825,
+    "width_error_mm": 29.259694519852957,
+    "top_mm": {
+      "result": 518.4035984630628,
+      "target": 526.1069523295807
+    }
+  },
+  "ceiling": {
+    "iou": {
+      "正面": 0.9352288387611518,
+      "侧面": 0.9470459826772762,
+      "顶面": 0.9480059970014992
+    },
+    "iou_mean": 0.9434269394799758,
+    "hemline_mm": {
+      "左": {
+        "result": 383.0,
+        "target": 399.5
+      },
+      "左后": {
+        "result": 382.4,
+        "target": 358.2
+      },
+      "后": {
+        "result": 389.3,
+        "target": 365.7
+      },
+      "右后": {
+        "result": 400.7,
+        "target": 371.1
+      },
+      "右": {
+        "result": 404.5,
+        "target": 381.9
+      },
+      "右前": {
+        "result": 393.3,
+        "target": 399.7
+      },
+      "前": {
+        "result": 456.7,
+        "target": 453.5
+      },
+      "左前": {
+        "result": 438.4,
+        "target": 438.0
+      }
+    },
+    "width_mm": {
+      "左": {
+        "result": 129.7,
+        "target": 135.8
+      },
+      "左后": {
+        "result": 136.3,
+        "target": 143.2
+      },
+      "后": {
+        "result": 129.7,
+        "target": 132.9
+      },
+      "右后": {
+        "result": 125.8,
+        "target": 127.8
+      },
+      "右": {
+        "result": 108.6,
+        "target": 108.2
+      },
+      "右前": {
+        "result": 114.9,
+        "target": 117.7
+      },
+      "前": {
+        "result": 151.7,
+        "target": 150.5
+      },
+      "左前": {
+        "result": 152.1,
+        "target": 157.3
+      }
+    },
+    "hemline_error_mm": 15.803782053348158,
+    "width_error_mm": 3.472412849805565,
+    "top_mm": {
+      "result": 523.9251693610464,
+      "target": 526.1069523295807
+    }
+  },
+  "seconds": 323.0,
+  "models": {
+    "cuts": "hair_ops.planner forward model (same as the operators)",
+    "styling": "hair_ops.styling: paths along the target's smoothed flow field; cut where they leave the target's volume",
+    "perm": "hair_ops.perm_shape settled-curl model: a geometric prediction, no physics, gravity or hair-hair contact",
+    "ceiling": "nearest long target strand copied onto every root"
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "duration": 96.16,
+  "displayed_strands": 80000,
+  "total_strands": 173205,
+  "chapters": [
+    {
+      "kind": "intro",
+      "title": "方案总览",
+      "start": 0.0
+    },
+    {
+      "kind": "sections",
+      "title": "分区",
+      "start": 3.8
+    },
+    {
+      "kind": "cut",
+      "title": "后区外轮廓",
+      "phase": "定外轮廓",
+      "start": 9.0,
+      "share": 0.1046,
+      "removed_mm": 136.0
+    },
+    {
+      "kind": "cut",
+      "title": "两侧与前区外轮廓",
+      "phase": "定外轮廓",
+      "start": 25.66,
+      "share": 0.0926,
+      "removed_mm": 91.2
+    },
+    {
+      "kind": "cut",
+      "title": "后区层次",
+      "phase": "内部层次",
+      "start": 41.35,
+      "share": 0.0474,
+      "removed_mm": 144.2
+    },
+    {
+      "kind": "cut",
+      "title": "顶区层次",
+      "phase": "内部层次",
+      "start": 52.22,
+      "share": 0.0633,
+      "removed_mm": 39.7
+    },
+    {
+      "kind": "cut",
+      "title": "脸侧修饰",
+      "phase": "修饰",
+      "start": 63.92,
+      "share": 0.0616,
+      "removed_mm": 66.3
+    },
+    {
+      "kind": "cut",
+      "title": "点剪去钝感",
+      "phase": "质感",
+      "start": 73.13,
+      "share": 0.4817,
+      "removed_mm": 13.1
+    },
+    {
+      "kind": "outro",
+      "title": "剪前 / 剪后",
+      "start": 88.16
+    }
+  ]
+}
