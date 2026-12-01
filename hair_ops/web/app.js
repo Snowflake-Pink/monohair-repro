@@ -413,6 +413,18 @@ const reconstruction=new ReconstructionFlow({
   }
 });
 $('rebuild-head').onclick=()=>{if(!busy)reconstruction.show();};
+// ?adopt=<job id>: a plan from the step demo page (lab.html), loaded into the editor
+const adoptJob=new URLSearchParams(location.search).get('adopt');
+if(adoptJob&&/^[a-f0-9]{32}$/.test(adoptJob)){
+  try{
+    const job=await json('/api/restyle/jobs/'+adoptJob);
+    const plan=job.kind==='plan'?job.summary?.editable_plan:await json(`/restyle/${adoptJob}/plan.json`);
+    if(!plan)throw new Error('这份方案没有可以在编辑器里运行的步骤');
+    if(!catalog.assets.includes(plan.asset_id))throw new Error(`这台机器没有安装 ${plan.asset_id}，不能载入这份方案`);
+    await reconstruction.ready;reconstruction.stopPoll();reconstruction.hide();
+    diy.install(catalog,{activeAsset:plan.asset_id});await diy.adopt(plan);await diy.requestEditView();
+  }catch(error){fail(error);}
+}
 const requestedAsset=new URLSearchParams(location.search).get('asset');
 if(requestedAsset&&catalog.assets.includes(requestedAsset)){
   await reconstruction.ready;reconstruction.stopPoll();reconstruction.hide();

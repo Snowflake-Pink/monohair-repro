@@ -591,6 +591,50 @@ def props(p, u, kind, eye=None):
     return out
 
 
+# ---- per-strand state: the textures the strand shaders read (shared with the browser player's track) ---------
+
+def post_length(scene):
+    """The length each settled curl is sampled over."""
+    length = getattr(scene, "post_length", None)
+    return scene.final_keep if length is None else length
+
+
+def static_state(scene, keep, permed=False):
+    """No step in progress: every strand simply ends at `keep`, in its settled curl if `permed`. Rows of four floats
+    per strand, by texture name."""
+    n = scene.sample.count
+    never = np.full(n, sc.NEVER)
+    flags = np.zeros(n)
+    out = {}
+    if permed and getattr(scene, "permed", None) is not None:
+        flags = scene.permed * float(PERMED)
+        out["p"] = np.c_[np.zeros((n, 3)), post_length(scene)]
+    out["a"] = np.c_[np.zeros((n, 3)), never]
+    out["b"] = np.c_[keep, keep, flags, scene.sample.length]
+    out["c"] = np.c_[never, never, np.ones(n), np.zeros(n)]
+    return out
+
+
+def step_state(scene, step):
+    """A step's schedule and poses for every strand: rows of four floats per strand, by texture name."""
+    st, sample = step.strand, scene.sample
+    perm = step.kind == "perm"
+    flags = (step.selected * 1. + step.changed * 2. + st["moving"] * MOVING + (st["moving"] & (step.kind in ("held", "perm"))) * HELD
+             + st["clipped"] * CLIPPED + st["moving"] * perm * PERM)
+    out = {}
+    if perm:
+        out.update(p=st["rod"], q=st["axis"], w=st["wind"])
+    if getattr(step, "trim", False):                 # trimming settled curls
+        flags = flags + scene.permed * float(PERMED)
+        out["p"] = np.c_[np.zeros((len(flags), 3)), post_length(scene)]
+    out["a"] = np.c_[st["direction"], st["t_lift"]]
+    out["b"] = np.c_[step.keep_before, step.keep_after, flags, sample.length]
+    out["c"] = np.c_[st["t_cut"], st["t_release"], st["comb_time"], st["c_max"]]
+    out["d"] = np.c_[st["squeeze"], st["finger_arc"]]
+    out["e"] = np.c_[st["bun"], st["t_drop"]]
+    return out
+
+
 class Renderer:
     def __init__(self, scene, width=1920, height=1080, supersample=2, shadow_size=2048):
         import moderngl
@@ -710,41 +754,16 @@ class Renderer:
         """No step in progress: every strand simply ends at `keep`, in its settled curl if `permed`."""
         if self.loaded == key:
             return
-        n = self.scene.sample.count
-        never = np.full(n, sc.NEVER)
-        flags = np.zeros(n)
-        if permed and getattr(self.scene, "permed", None) is not None:
-            flags = self.scene.permed * float(PERMED)
-            self._write("p", np.c_[np.zeros((n, 3)), self._post_length()])
-        self._write("a", np.c_[np.zeros((n, 3)), never])
-        self._write("b", np.c_[keep, keep, flags, self.scene.sample.length])
-        self._write("c", np.c_[never, never, np.ones(n), np.zeros(n)])
+        for name, values in static_state(self.scene, keep, permed).items():
+            self._write(name, values)
         self.v_tail = None
         self.loaded = key
-
-    def _post_length(self):
-        length = getattr(self.scene, "post_length", None)
-        return self.scene.final_keep if length is None else length
 
     def load_step(self, step):
         if self.loaded == ("step", step.index):
             return
-        st, sample = step.strand, self.scene.sample
-        perm = step.kind == "perm"
-        flags = (step.selected * 1. + step.changed * 2. + st["moving"] * MOVING + (st["moving"] & (step.kind in ("held", "perm"))) * HELD
-                 + st["clipped"] * CLIPPED + st["moving"] * perm * PERM)
-        if perm:
-            self._write("p", st["rod"])
-            self._write("q", st["axis"])
-            self._write("w", st["wind"])
-        if getattr(step, "trim", False):                 # trimming settled curls
-            flags = flags + self.scene.permed * float(PERMED)
-            self._write("p", np.c_[np.zeros((len(flags), 3)), self._post_length()])
-        self._write("a", np.c_[st["direction"], st["t_lift"]])
-        self._write("b", np.c_[step.keep_before, step.keep_after, flags, sample.length])
-        self._write("c", np.c_[st["t_cut"], st["t_release"], st["comb_time"], st["c_max"]])
-        self._write("d", np.c_[st["squeeze"], st["finger_arc"]])
-        self._write("e", np.c_[st["bun"], st["t_drop"]])
+        for name, values in step_state(self.scene, step).items():
+            self._write(name, values)
         tails = self.lines[step.changed[self.segment_owner]]
         if self.tail_ibo is not None:
             self.tail_ibo.release()

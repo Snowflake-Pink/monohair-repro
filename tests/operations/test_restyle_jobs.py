@@ -64,6 +64,29 @@ def test_a_planning_job_runs_the_planner_and_summarises_what_the_editor_can_run(
         jobs.artifact(state["id"], "../state.json")
 
 
+def test_a_finished_plan_gets_a_3d_track_and_requests_for_tracks_are_checked(planned):
+    root, assets, jobs, state = planned
+    started = jobs.create_track({"plan_job": state["id"]})
+    done = wait(jobs, started["id"])
+    assert done["status"] == "completed" and done["kind"] == "track" and done["track"] and done["plan_job"] == state["id"], done["message"]
+    manifest = io.read_json(jobs.artifact(done["id"], "track.json"))
+    assert manifest["masks"]["stages"][-1]["key"] == "result" and manifest["target"]["strands"] > 0
+    assert jobs.artifact(done["id"], "track.bin").stat().st_size == sum(a["bytes"] for a in manifest["arrays"].values())
+    assert any(item["id"] == done["id"] and item["track"] for item in jobs.history())
+    cut = {"schema_version": "1.0", "asset_id": "long", "units": "mm", "coordinate_system": "blender_z_up_centered_v1",
+           "operations": [{"id": "even", "type": "cut_length", "length_mm": 150, "selection": {"regions": ["all"]}}]}
+    editor = wait(jobs, jobs.create_track({"asset_id": "long", "plan": cut})["id"])
+    assert editor["status"] == "completed" and editor["source"] == "editor" and io.read_json(jobs.artifact(editor["id"], "track.json"))["masks"] is None
+    assert io.read_json(jobs.artifact(editor["id"], "plan.json"))["operations"][0]["id"] == "even"
+    for body in ({"plan_job": state["id"], "quality": "full"}, {"asset_id": "long"}, {}):
+        with pytest.raises(ValueError, match="3D 演示"):
+            jobs.create_track(body)
+    with pytest.raises(ValueError):
+        jobs.create_track({"asset_id": "long", "plan": {**cut, "operations": [{"id": "d", "type": "dye", "selection": {"regions": ["all"]}, "color": "#a78bfa"}]}})
+    with pytest.raises(ValueError, match="track"):
+        jobs.create_plan({"asset_id": "long", "target_id": "curly", "track": "yes"})
+
+
 def test_finished_jobs_survive_a_restart(planned):
     root, assets, jobs, state = planned
     again = RestyleJobs(root, assets=lambda: assets, settings={})
@@ -142,8 +165,9 @@ def test_demos_install_from_finished_results_and_stay_out_of_the_history(planned
         {"key": "absent", "title": "不在本机", "restyle": "runs/nowhere", "film": "runs/nowhere.mp4"}]})
     lines, out = [], tmp_path / "demos"
     assert install_demos(root, manifest, out=out, height=0, log=lines.append) == ["solver", "editor"]
-    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("state.json")) == ["editor/film/state.json", "solver/film/state.json",
-                                                                                     "solver/plan/state.json"]
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("state.json")) == ["editor/film/state.json", "editor/track/state.json",
+                                                                                     "solver/film/state.json", "solver/plan/state.json"]
+    assert (out / "solver/plan/track.bin").is_file() and (out / "editor/track/track.json").is_file()
     assert not any(str(root) in p.read_text() for p in (out / "solver/plan").glob("*.json"))   # no machine paths in what is committed
     assert any("absent" in line and "not on this machine" in line for line in lines)
     assert any("left out" in line for line in lines)                      # mismatched chapters are not attached
@@ -153,12 +177,15 @@ def test_demos_install_from_finished_results_and_stay_out_of_the_history(planned
         assert [c["key"] for c in cards] == ["editor", "solver"]
         editor, solver = cards
         assert editor["kind"] == "editor" and editor["plan_id"] is None and editor["steps"] == 1
+        assert solver["track_id"] == solver["plan_id"] and again.snapshot(editor["track_id"])["kind"] == "track"
+        assert io.read_json(again.artifact(solver["track_id"], "track.json"))["target"]["strands"] > 0
+        assert again.artifact(editor["track_id"], "track.bin").is_file() and again.artifact(editor["track_id"], "plan.json").is_file()
         assert solver["kind"] == "restyle" and solver["iou"][1] > solver["iou"][0] and solver["poster"].endswith("poster.jpg")
         assert again.snapshot(solver["plan_id"])["summary"]["steps"] and again.artifact(solver["film_id"], "poster.jpg").stat().st_size
         assert again.artifact(editor["film_id"], "plan.json").is_file()   # the editor can load it back
         film_state = again.snapshot(solver["film_id"])
         assert film_state["plan_job"] == solver["plan_id"] and film_state["chapters"] is None and film_state["duration_s"] == pytest.approx(3, abs=.2)
-        demo_ids = {solver["plan_id"], solver["film_id"], editor["film_id"]}
+        demo_ids = {solver["plan_id"], solver["film_id"], editor["film_id"], editor["track_id"]}
         assert not demo_ids & {item["id"] for item in again.history()}
         assert again.snapshot(solver["plan_id"])["renderable"]                # the full result is still on this machine
         install_demos(root, manifest, out=out, height=0, only=["solver"], log=lambda *_: None)

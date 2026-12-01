@@ -3,7 +3,7 @@ import re
 
 PREFIX = '/api/restyle'
 JOB = r'([a-f0-9]{32})'
-TYPES = {'.mp4': 'video/mp4', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg'}
+TYPES = {'.mp4': 'video/mp4', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.bin': 'application/octet-stream'}
 
 
 def post(handler, path, body):
@@ -12,6 +12,8 @@ def post(handler, path, body):
         handler.response(202, jobs.create_plan(body)); return True
     if path == PREFIX + '/films':
         handler.response(202, jobs.create_film(body)); return True
+    if path == PREFIX + '/tracks':
+        handler.response(202, jobs.create_track(body)); return True
     match = re.fullmatch(PREFIX + '/jobs/' + JOB + '/cancel', path)
     if match:
         if body != {}:

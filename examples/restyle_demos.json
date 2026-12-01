@@ -20,7 +20,7 @@
      "blurb": "两位同学的发型互换，规划器求剪法，再吹干定型、干剪修形。",
      "restyle": "runs/restyle/ktq_to_ytz", "film": "runs/film/ktq_to_ytz.mp4", "planner": "solver"},
     {"key": "ytz_to_ktq", "order": 6, "title": "发型互换：ytz → ktq 的发型（规划器）",
-     "blurb": "和 Agent 示例同一个目标，用几何规划器求解，可以对照两者的步骤和结果。",
+     "blurb": "和 Agent 规划的那份是同一个目标，这里用几何规划器求解，可以对照两者的步骤和结果。",
      "restyle": "runs/restyle/ytz_to_ktq", "film": "runs/film/ytz_to_ktq.mp4", "planner": "solver"}
   ]
 }

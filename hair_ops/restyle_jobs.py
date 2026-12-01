@@ -11,6 +11,8 @@ Two kinds of job, run one at a time in the background (both are CPU-heavy), each
          salon cuts and perms; the dry trim needs a server-side length map and the styling is not an operator).
   film   the procedure film (hair_ops.film.restyle_film for a plan job, hair_ops.film for an editor plan), at preview
          or full quality, with a chapter list. Frames are deleted once the video is encoded.
+  track  the same procedure as data for the browser's 3D step player (hair_ops.film.track): nothing is rendered, so it
+         takes well under a minute. A plan job asked for with "track" writes one into its own folder when it is done.
 
 Every command runs as a subprocess with the data root as its working directory; a job's state is kept in state.json so
 finished results survive a restart of the workbench.
@@ -54,7 +56,9 @@ MODELS = ("haiku", "sonnet", "opus")
 QUALITY = {"preview": {"strands": 12000, "size": "960x540", "supersample": 1, "crf": 27, "label": "预览"},
            "full": {"strands": 80000, "size": "1920x1080", "supersample": 2, "crf": 21, "label": "完整"}}
 MESA = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
-ARTIFACTS = {"plan.json", "report.json", "poster.jpg", *(f"film_{q}{suffix}" for q in QUALITY for suffix in (".mp4", ".chapters.json"))}
+ARTIFACTS = {"plan.json", "report.json", "poster.jpg", "track.json", "track.bin", "bust.jpg",
+             *(f"film_{q}{suffix}" for q in QUALITY for suffix in (".mp4", ".chapters.json"))}
+TRACK_STRANDS = 12000
 DEMO_FOLDER = CODE_ROOT / "demos/restyle"
 DEMO_NAMESPACE = uuid.UUID("6f1d3a52-0c4e-4d55-9a57-1d6b6c2b7e10")          # fixed: installing a demo again replaces it
 LOG_LINES = 400
@@ -138,10 +142,11 @@ def asset_id_of(config, root):
         return path.parent.name
 
 
-def install_demos(root, manifest, *, out=DEMO_FOLDER, height=720, crf=23, only=None, log=print):
+def install_demos(root, manifest, *, out=DEMO_FOLDER, height=720, crf=23, only=None, tracks=TRACK_STRANDS, log=print):
     """Install the demos of `manifest` whose files exist under the data root `root` into `out`; returns the keys installed.
     Each demo gets out/<key>/film/ (video, chapters, poster, state; the plan too for an editor plan) and, for a planned
-    restyle, out/<key>/plan/ (plan, report, the dry trim's length maps, state with the precomputed summary)."""
+    restyle, out/<key>/plan/ (plan, report, the dry trim's length maps, state with the precomputed summary). With
+    `tracks` (strands shown), the 3D step track goes into plan/ too, or into out/<key>/track/ for an editor plan."""
     root, out = Path(root).resolve(), Path(out).resolve()
     resolve = lambda value: Path(value) if Path(value).is_absolute() else root / value
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1")
@@ -226,6 +231,11 @@ def install_demos(root, manifest, *, out=DEMO_FOLDER, height=720, crf=23, only=N
             if (restyle / "agent_run.json").is_file():
                 run = io.read_json(restyle / "agent_run.json")
                 plan_state["agent_run"] = {k: run.get(k) for k in ("num_turns", "cost_usd", "wall_seconds", "tool_uses")}
+            if tracks:
+                log(f"{key}: 3D track")
+                subprocess.run([sys.executable, "-m", "hair_ops.film.track", "--restyle", str(restyle), "--out", str(plan_dir),
+                                "--root", str(root), "--strands", str(tracks)], cwd=root, env=env, check=True, capture_output=True, text=True)
+                plan_state["track"] = True
             io.save_json(plan_dir / "state.json", plan_state)
             film_state.update(plan_job=plan_id, asset_id=plan_state["asset_id"], target_id=plan_state["target_id"],
                               planner=plan_state["planner"], demo_of=key)
@@ -233,6 +243,18 @@ def install_demos(root, manifest, *, out=DEMO_FOLDER, height=720, crf=23, only=N
             plan = validate_plan(io.read_json(plan_file))
             io.save_json(film_dir / "plan.json", plan)
             film_state.update(source="editor", asset_id=plan["asset_id"], demo={**card, "steps": len(plan["operations"])})
+            if tracks:
+                log(f"{key}: 3D track")
+                track_dir, track_id = base / "track", uuid.uuid5(DEMO_NAMESPACE, f"track:{key}").hex
+                command = [sys.executable, "-m", "hair_ops.film.track", "--asset-config", str(resolve(demo["asset_config"])), "--plan",
+                           str(plan_file), "--out", str(track_dir), "--root", str(root), "--strands", str(tracks)]
+                if demo.get("script"):
+                    command += ["--script", str(resolve(demo["script"]))]
+                subprocess.run(command, cwd=root, env=env, check=True, capture_output=True, text=True)
+                io.save_json(track_dir / "plan.json", plan)
+                io.save_json(track_dir / "state.json", {"id": track_id, "kind": "track", **common, "source": "editor", "asset_id": plan["asset_id"],
+                                                         "track": True, "demo_of": key})
+                film_state["demo"]["track_job"] = track_id
         io.save_json(film_dir / "state.json", film_state)
         installed.append(key)
         log(f"{key}: installed ({film_state['size_mb']} MB, {film_state['duration_s']:.0f}s)")
@@ -392,7 +414,7 @@ class RestyleJobs:
         return Path(assets[asset_id])
 
     def create_plan(self, body):
-        if not isinstance(body, dict) or not set(body) <= {"asset_id", "target_id", "planner", "perm", "model", "request", "budget_usd"}:
+        if not isinstance(body, dict) or not set(body) <= {"asset_id", "target_id", "planner", "perm", "model", "request", "budget_usd", "track"}:
             raise ValueError("规划请求的字段不受支持")
         source, target = self._asset(body.get("asset_id"), "头发"), self._asset(body.get("target_id"), "目标发型")
         if body["asset_id"] == body["target_id"]:
@@ -403,7 +425,10 @@ class RestyleJobs:
         perm = body.get("perm", False)
         if not isinstance(perm, bool):
             raise ValueError("perm 应为 true 或 false")
-        fields = {"asset_id": body["asset_id"], "target_id": body["target_id"], "planner": planner, "perm": perm}
+        if not isinstance(body.get("track", False), bool):
+            raise ValueError("track 应为 true 或 false")
+        fields = {"asset_id": body["asset_id"], "target_id": body["target_id"], "planner": planner, "perm": perm,
+                  "want_track": body.get("track", False)}
         if planner == "agent":
             if not self.claude_bin():
                 raise ValueError(self.capabilities()["agent_reason"])
@@ -451,6 +476,35 @@ class RestyleJobs:
             return self.snapshot(job_id)
         raise ValueError("演示视频需要一个已完成的规划（plan_job），或者编辑器里的方案（asset_id 和 plan）")
 
+    def create_track(self, body):
+        """The 3D step track of a finished plan job, or of an editor plan."""
+        if isinstance(body, dict) and set(body) == {"plan_job"}:
+            plan_job = self._state(body["plan_job"])
+            if plan_job["kind"] != "plan" or plan_job["status"] != "completed":
+                raise ValueError("先完成规划，再生成它的 3D 演示")
+            render = self._render_dir(plan_job["id"])
+            if render is None:
+                raise ValueError(f"生成 3D 演示需要完整的规划数据（{plan_job.get('render_from')}），本机没有")
+            job_id = self._new("track", {"plan_job": plan_job["id"], "asset_id": plan_job["asset_id"], "target_id": plan_job["target_id"],
+                                         "planner": plan_job["planner"]})
+            self.worker.submit(self._run, job_id, lambda: self._track(job_id, ["--restyle", str(render)]))
+            return self.snapshot(job_id)
+        if isinstance(body, dict) and set(body) == {"asset_id", "plan"}:
+            config = self._asset(body["asset_id"], "头发")
+            plan = validate_plan(copy.deepcopy(body["plan"]))
+            if self.validate_browser:
+                plan = self.validate_browser(body["asset_id"], plan)
+            if plan["asset_id"] != body["asset_id"]:
+                raise ValueError("方案和头发不一致")
+            if not any(op["type"].startswith("cut_") or op["type"] in ("thin", "perm") for op in plan["operations"]):
+                raise ValueError("方案里没有剪、打薄或烫的步骤，3D 演示只演这些步骤")
+            job_id = self._new("track", {"asset_id": body["asset_id"], "source": "editor"})
+            io.save_json(self.folder / job_id / "plan.json", plan)
+            self.worker.submit(self._run, job_id, lambda: self._track(job_id, ["--asset-config", str(config), "--plan",
+                                                                               str(self.folder / job_id / "plan.json")]))
+            return self.snapshot(job_id)
+        raise ValueError("3D 演示需要一个已完成的规划（plan_job），或者编辑器里的方案（asset_id 和 plan）")
+
     # ---- running -----------------------------------------------------------------------------------------------
     def _run(self, job_id, work):
         if job_id in self.cancelled:                       # cancelled while it was waiting in the queue
@@ -473,6 +527,7 @@ class RestyleJobs:
         env = dict(os.environ if environment is None else environment)
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(CODE_ROOT), env.get("PYTHONPATH", ""))))
         env.setdefault("OPENBLAS_NUM_THREADS", "1")
+        env["PYTHONUNBUFFERED"] = "1"                      # progress lines as they are printed, not when the command ends
         process = subprocess.Popen(args, cwd=self.root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                    env=env, text=True, bufsize=1, start_new_session=True)
         with self.lock:
@@ -531,7 +586,21 @@ class RestyleJobs:
         self.update(job_id, message="整理结果", progress=.95, result_dir=str(result))
         summary = summarise(result, self.root)
         unasked = summary["perm"] and not job["perm"]
-        self.update(job_id, summary=summary, message="规划完成" + ("（注意：没勾选烫发，但方案里有烫发）" if unasked else ""))
+        done = "规划完成" + ("（注意：没勾选烫发，但方案里有烫发）" if unasked else "")
+        self.update(job_id, summary=summary, message=done)
+        if job.get("want_track"):
+            self._track(job_id, ["--restyle", str(result)], progress=.97)
+            self.update(job_id, message=done)
+
+    def _track(self, job_id, source, progress=.2):
+        """Write the 3D step track (track.json, track.bin, bust.jpg) into the job's folder."""
+        self.update(job_id, message="生成 3D 步骤演示", progress=progress)
+        out = self._dir(job_id)
+        self._command(job_id, [sys.executable, "-m", "hair_ops.film.track", *source, "--out", str(out), "--root", str(self.root),
+                               "--strands", str(TRACK_STRANDS)])
+        if not (out / "track.json").is_file():
+            raise RuntimeError("没有生成 3D 演示数据")
+        self.update(job_id, track=True, message="3D 演示已生成")
 
     def _mark(self, job_id, line, steps):
         for key, value in steps.items():
@@ -653,7 +722,8 @@ class RestyleJobs:
                         "plan_id": state["id"] if state["kind"] == "plan" else None, "film_id": film["id"],
                         "asset_id": state.get("asset_id"), "target_id": state.get("target_id"), "planner": state.get("planner"),
                         "model": state.get("model"), "duration_s": film.get("duration_s"),
-                        "poster": f"/restyle/{film['id']}/poster.jpg" if film.get("poster") else None}
+                        "poster": f"/restyle/{film['id']}/poster.jpg" if film.get("poster") else None,
+                        "track_id": state["id"] if state["kind"] == "plan" and state.get("track") else demo.get("track_job")}
                 if state["kind"] == "plan":
                     metrics = state["summary"]["metrics"]
                     card["iou"] = [metrics["before"]["iou_mean"], metrics["result"]["iou_mean"]] if metrics.get("before") and metrics.get("result") else None
@@ -668,7 +738,7 @@ class RestyleJobs:
             own = [s for s in self.jobs.values() if not s.get("demo") and not s.get("demo_of")]      # demos have their own list
             items = sorted(own, key=lambda s: s.get("created_at", ""), reverse=True)[:60]
             return [{k: s.get(k) for k in ("id", "kind", "status", "message", "asset_id", "target_id", "planner", "model", "quality",
-                                            "plan_job", "source", "created_at", "video")} for s in items]
+                                            "plan_job", "source", "created_at", "video", "track")} for s in items]
 
     def artifact(self, job_id, name):
         state = self._state(job_id)
@@ -718,6 +788,7 @@ def main(argv=None):
     demos.add_argument("--height", type=int, default=720, help="视频重新编码的高度；0 表示原样复制")
     demos.add_argument("--crf", type=int, default=23)
     demos.add_argument("--only", nargs="*", help="只装这些 key")
+    demos.add_argument("--track-strands", type=int, default=TRACK_STRANDS, help="3D 步骤演示里的发丝根数；0 表示不生成")
     fetch = sub.add_parser("fetch-demo-data", help="从 Hugging Face 下载示例的完整规划数据和头发资产（约 1 GB），放到数据根目录下")
     fetch.add_argument("--manifest", default=str(CODE_ROOT / "examples/restyle_demos.json"))
     fetch.add_argument("--root", default=".", help="工作台的数据根目录（serve --root）")
@@ -725,7 +796,8 @@ def main(argv=None):
     if args.command == "fetch-demo-data":
         fetch_demo_data(args.root, args.manifest)
         return 0
-    installed = install_demos(args.root, args.manifest, out=args.out, height=args.height, crf=args.crf, only=args.only)
+    installed = install_demos(args.root, args.manifest, out=args.out, height=args.height, crf=args.crf, only=args.only,
+                              tracks=args.track_strands)
     print(f"{len(installed)} demos installed: {', '.join(installed)}; restart the workbench to list them")
     return 0
 
