@@ -30,11 +30,24 @@
 <main>
   <!-- 预览：首页 -->
   <section id="view-preview" class="view" hidden>
-    <div class="lead">
-      <h1>每一步，都能转着看。</h1>
-      <p>从现在的头发到想要的发型：分区、下剪、定型、修形，在三维里逐步回放。</p>
+    <div class="lead lead-row">
+      <div>
+        <h1>发型改造过程三维演示</h1>
+        <p>基于三维发丝重建，按步骤回放从当前发型到目标发型的分区、修剪、定型与修形过程。每一步均可在三维中旋转、缩放查看，并可与目标发型的轮廓进行对照。</p>
+      </div>
+      <div id="layout-switch" class="switch" role="group" aria-label="排列方式" hidden>
+        <button type="button" data-layout="carousel" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="3" width="7" height="10" rx="1.5"/><path d="M1.75 5.5v5M14.25 5.5v5"/></svg>轮播</button>
+        <button type="button" data-layout="grid" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>平铺</button>
+      </div>
     </div>
-    <ul id="gallery" class="gallery"></ul>
+    <div id="carousel" class="carousel" role="region" aria-roledescription="轮播" aria-label="已完成的结果" hidden>
+      <div class="deck-viewport"><div id="deck" class="deck"></div></div>
+      <button id="deck-prev" class="deck-nav prev" type="button" aria-label="上一个"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button id="deck-next" class="deck-nav next" type="button" aria-label="下一个"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      <div id="deck-dots" class="deck-dots" role="group" aria-label="选择结果"></div>
+      <div id="focus-info" class="focus-info" aria-live="polite"></div>
+    </div>
+    <ul id="gallery" class="gallery" hidden></ul>
     <p id="gallery-empty" class="note" hidden>这台机器上还没有可以预览的结果。到「换发型」里选一个目标，生成之后会出现在这里。</p>
   </section>
 
@@ -70,7 +83,7 @@
         <details id="agent-note" class="agent" hidden><summary>Agent 的说明</summary><p id="agent-text"></p></details>
         <div class="actions">
           <a id="to-editor" class="button" hidden>载入编辑器修改</a>
-          <a id="to-video" class="button quiet" target="_blank" rel="noopener" hidden>看视频版</a>
+          <a id="to-video" class="button quiet" target="_blank" rel="noopener" hidden>视频演示</a>
           <a id="to-plan" class="button quiet" download hidden>下载方案</a>
         </div>
         <p id="rail-note" class="note"></p>

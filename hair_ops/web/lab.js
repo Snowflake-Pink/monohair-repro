@@ -1,4 +1,4 @@
-// HAIR LAB · 步骤演示页: the preview gallery (finished results), the 3D step player with its captions and the
+// HAIR LAB · 步骤演示页: the preview gallery (finished results, as a carousel or a grid), the 3D step player with its captions and the
 // three-view silhouette comparison, and the restyle form that plans towards a target and opens the result in 3D.
 import {TrackPlayer} from './track-player.js';
 import {beatDetail, beats, formatTime, maskPixels, stepStatus} from './track-core.mjs';
@@ -17,7 +17,8 @@ const post = (url, body) => json(url, {method: 'POST', headers: {'Content-Type':
 const RUNNING = ['queued', 'running'];
 const STILL = {before: ['静态对照', '剪前', '原来的头发。'], after: ['静态对照', '剪后', '所有步骤做完以后。'], target: ['静态对照', '目标发型', '对齐到这颗头上的目标头发。']};
 
-const state = {catalog: null, caps: null, demos: null, player: null, track: null, beats: [], captionKey: '', seeking: false, timer: null, job: null, opening: 0};
+const state = {catalog: null, caps: null, demos: null, player: null, track: null, beats: [], captionKey: '', seeking: false, timer: null, job: null, opening: 0,
+               focus: 0, layout: 'carousel'};
 
 function fail(error) {
   $('error').textContent = error?.message || String(error);
@@ -48,6 +49,18 @@ async function route() {
 }
 
 // ---- preview ----------------------------------------------------------------------------------------------------
+// The finished results: a carousel that brings one card to the front (drag, arrows, keys, sideways wheel), or a grid.
+const LAYOUT_KEY = 'hairlab.preview-layout';
+const SLOTS = [0, 62, 100, 128];                 // a card's centre 0, 1, 2, 3 places from the front, in % of the card's width
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const pad = n => String(n).padStart(2, '0');
+const videoHref = demo => demo.film_id ? `/restyle/${demo.film_id}/film_full.mp4` : null;
+const demoHref = demo => demo.track_id ? `#/demo/${encodeURIComponent(demo.key)}` : videoHref(demo);
+
+function savedLayout() {
+  try { return localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'carousel'; } catch { return 'carousel'; }
+}
+
 async function demos() {
   if (!state.demos) state.demos = (await json('/api/restyle/demos')).demos;
   return state.demos;
@@ -56,15 +69,170 @@ async function demos() {
 async function showPreview() {
   show('preview', 'preview');
   const list = await demos();
+  state.focus = Math.max(0, Math.min(state.focus, list.length - 1));
   $('gallery-empty').hidden = list.length > 0;
-  $('gallery').replaceChildren(...list.map(demo => el('li', {}, el('a', {className: 'demo', href: demo.track_id ? `#/demo/${encodeURIComponent(demo.key)}` : `/restyle/${demo.film_id}/film_full.mp4`},
+  $('gallery').replaceChildren(...list.map((demo, i) => el('li', {}, Object.assign(el('a', {className: 'demo', href: demoHref(demo)},
     demo.poster ? el('img', {src: demo.poster, alt: '', loading: 'lazy', width: 640, height: 360}) : el('i', {className: 'blank'}),
-    el('b', {textContent: demo.title}), el('span', {textContent: demo.blurb}), el('small', {textContent: demoMeta(demo).replace('视频 ', '')})))));
+    el('b', {textContent: demo.title}), el('span', {textContent: demo.blurb}), el('small', {textContent: demoMeta(demo).replace('视频 ', '')})),
+    {onclick: () => { state.focus = i; }}))));
+  $('deck').replaceChildren(...list.map((demo, i) => {
+    const card = el('a', {className: 'slide', href: demoHref(demo), draggable: false},
+      demo.poster ? el('img', {src: demo.poster, alt: '', width: 1280, height: 720, draggable: false}) : el('i', {className: 'blank'}),
+      el('span', {className: 'slide-hint', textContent: demo.track_id ? '打开 3D 演示 →' : '视频演示 →'}));
+    card.dataset.index = i;
+    card.setAttribute('aria-label', demo.title);
+    return card;
+  }));
+  $('deck-dots').replaceChildren(...list.map((demo, i) => {
+    const dot = Object.assign(el('button', {type: 'button'}), {onclick: () => focusDemo(i)});
+    dot.setAttribute('aria-label', `${i + 1}. ${demo.title}`);
+    return dot;
+  }));
+  setLayout(state.layout);
+}
+
+function setLayout(layout) {
+  state.layout = layout;
+  try { localStorage.setItem(LAYOUT_KEY, layout); } catch { /* no storage: the choice lasts until the page closes */ }
+  const any = $('deck').children.length > 0, deck = $('deck');
+  $('layout-switch').hidden = !any;
+  $('carousel').hidden = !any || layout !== 'carousel';
+  $('gallery').hidden = !any || layout !== 'grid';
+  for (const button of $('layout-switch').children) button.setAttribute('aria-pressed', String(button.dataset.layout === layout));
+  deck.classList.add('instant');                 // place the cards where they belong without animating them there
+  placeSlides();
+  void deck.offsetWidth;
+  requestAnimationFrame(() => deck.classList.remove('instant'));
+  if (layout === 'carousel') showFocus(false);
+}
+
+function placeSlides(shift = 0) {                // shift: how far a drag has moved the cards, in places (+ = to the right)
+  const cards = [...$('deck').children];
+  for (const card of cards) {
+    const i = Number(card.dataset.index), o = i - state.focus + shift, a = Math.min(Math.abs(o), 3), k = Math.floor(a);
+    const x = Math.sign(o) * (SLOTS[k] + (SLOTS[Math.min(k + 1, 3)] - SLOTS[k]) * (a - k));
+    const opacity = a <= 1 ? 1 - .25 * a : a <= 2 ? .75 - .45 * (a - 1) : .3 * (3 - a);
+    const tilt = Math.sign(o) * Math.min(a, 1) * 10;                // side cards turn a little towards the front one
+    card.style.transform = `translate(-50%, 0) translateX(${x.toFixed(2)}%) scale(${(1 - .18 * Math.min(a, 2)).toFixed(3)}) rotateY(${tilt.toFixed(2)}deg)`;
+    card.style.opacity = opacity.toFixed(3);
+    card.style.zIndex = String(10 - Math.round(a * 2));
+    card.style.visibility = a >= 2.95 ? 'hidden' : 'visible';
+    const front = i === state.focus;
+    card.classList.toggle('is-focus', front);
+    card.tabIndex = front ? 0 : -1;
+    if (front) card.removeAttribute('aria-hidden'); else card.setAttribute('aria-hidden', 'true');
+  }
+  $('deck-prev').disabled = state.focus <= 0;
+  $('deck-next').disabled = state.focus >= cards.length - 1;
+  [...$('deck-dots').children].forEach((dot, i) => dot.setAttribute('aria-current', String(i === state.focus)));
+  [...$('gallery').querySelectorAll('.demo')].forEach((card, i) => card.setAttribute('aria-current', String(i === state.focus)));
+}
+
+function focusDemo(index) {
+  const count = $('deck').children.length;
+  if (!count) return;
+  const next = Math.max(0, Math.min(count - 1, index)), direction = Math.sign(next - state.focus);
+  state.focus = next;
+  placeSlides();
+  if (direction) showFocus(true, direction);
+}
+
+function showFocus(animate, direction = 0) {     // title, description and actions of the card in front
+  const list = state.demos || [], demo = list[state.focus];
+  if (!demo) return;
+  const video = videoHref(demo), facts = demoMeta(demo).replace('视频 ', '').split(' · ');
+  $('focus-info').replaceChildren(
+    el('p', {className: 'eyebrow', textContent: `${pad(state.focus + 1)} / ${pad(list.length)}`}),
+    el('h2', {textContent: demo.title}),
+    el('p', {className: 'blurb', textContent: demo.blurb}),
+    el('ul', {className: 'facts'}, ...facts.map(text => el('li', {textContent: text}))),
+    el('div', {className: 'focus-actions'},
+      el('a', {className: 'button primary', href: demoHref(demo), textContent: demo.track_id ? '打开 3D 演示' : '视频演示'}),
+      demo.track_id && video ? el('a', {className: 'button quiet', href: video, target: '_blank', rel: 'noopener', textContent: '视频演示'}) : null));
+  if (!animate) return;
+  // The text comes in from the side the cards moved towards, line after line; with reduced motion it only fades in.
+  const soft = reducedMotion.matches;
+  [...$('focus-info').children].forEach((node, i) => node.animate(
+    soft ? [{opacity: 0}, {opacity: 1}] : [{opacity: 0, transform: `translateX(${direction * 32}px)`}, {opacity: 1, transform: 'none'}],
+    {duration: soft ? 260 : 460, delay: soft ? 0 : 60 + i * 45, easing: 'cubic-bezier(.22,.8,.24,1)', fill: 'backwards'}));
+}
+
+function wireGallery() {
+  const deck = $('deck');
+  for (const button of $('layout-switch').children) button.onclick = () => setLayout(button.dataset.layout);
+  $('deck-prev').onclick = () => focusDemo(state.focus - 1);
+  $('deck-next').onclick = () => focusDemo(state.focus + 1);
+
+  let drag = null, dragged = false;
+  const shiftOf = event => {                     // pointer travel in places, with resistance past the first and last card
+    let shift = (event.clientX - drag.x) / (drag.width * SLOTS[1] / 100);
+    const low = state.focus - (deck.children.length - 1), high = state.focus;
+    if (shift > high) shift = high + (shift - high) * .3;
+    else if (shift < low) shift = low + (shift - low) * .3;
+    return shift;
+  };
+  deck.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    drag = {x: event.clientX, y: event.clientY, id: event.pointerId, width: deck.querySelector('.slide')?.offsetWidth || 1, moving: false};
+    dragged = false;
+  });
+  deck.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    if (!drag.moving) {
+      if (Math.abs(dx) < 6 || Math.abs(dx) < Math.abs(event.clientY - drag.y)) return;
+      drag.moving = dragged = true;
+      deck.setPointerCapture(event.pointerId);
+      deck.classList.add('dragging');
+    }
+    placeSlides(shiftOf(event));
+  });
+  deck.addEventListener('pointerup', event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (drag.moving) {
+      const shift = shiftOf(event), steps = Math.abs(shift) > .18 && Math.abs(shift) < .5 ? Math.sign(shift) : Math.round(shift);
+      deck.classList.remove('dragging');
+      focusDemo(state.focus - steps);
+      placeSlides();                             // also settles the cards when the focus did not change
+    }
+    drag = null;
+  });
+  deck.addEventListener('pointercancel', () => {
+    if (drag?.moving) { deck.classList.remove('dragging'); placeSlides(); }
+    drag = null;
+  });
+  deck.addEventListener('click', event => {
+    if (dragged) { event.preventDefault(); dragged = false; return; }
+    const card = event.target.closest('.slide');
+    if (card && Number(card.dataset.index) !== state.focus) { event.preventDefault(); focusDemo(Number(card.dataset.index)); }
+  });
+  deck.addEventListener('dragstart', event => event.preventDefault());
+
+  let travel = 0, quietUntil = 0;                // sideways wheel / trackpad swipe: one card per gesture
+  deck.addEventListener('wheel', event => {
+    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    if (event.timeStamp < quietUntil) return;
+    travel += event.deltaX;
+    if (Math.abs(travel) >= 40) { focusDemo(state.focus + Math.sign(travel)); travel = 0; quietUntil = event.timeStamp + 420; }
+  }, {passive: false});
+
+  window.addEventListener('keydown', event => {
+    if ($('view-preview').hidden || $('carousel').hidden || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
+    const inside = $('carousel').contains(document.activeElement);
+    const to = {ArrowLeft: state.focus - 1, ArrowRight: state.focus + 1, ...(inside ? {Home: 0, End: deck.children.length - 1} : {})}[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    focusDemo(to);
+    if (deck.contains(document.activeElement)) deck.children[state.focus].focus({preventScroll: true});
+  });
 }
 
 async function openDemo(key) {
-  const demo = (await demos()).find(d => d.key === key);
+  const list = await demos(), demo = list.find(d => d.key === key);
   if (!demo || !demo.track_id) throw new Error('没有找到这个预览');
+  state.focus = list.indexOf(demo);
   await openTrack({id: demo.track_id, title: demo.title, planId: demo.plan_id, filmId: demo.film_id, editorPlan: demo.kind === 'editor'});
 }
 
@@ -299,6 +467,8 @@ async function showHistory() {
 // ---- start ----------------------------------------------------------------------------------------------------
 window.hairLab = state;                          // for debugging from the console
 try {
+  state.layout = savedLayout();
+  wireGallery();
   [state.catalog, state.caps] = await Promise.all([json('/api/catalog'), json('/api/restyle/capabilities')]);
   window.addEventListener('hashchange', route);
   await route();
