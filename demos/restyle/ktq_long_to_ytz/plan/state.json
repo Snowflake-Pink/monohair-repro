@@ -5,7 +5,7 @@
   "progress": 1.0,
   "message": "示例：预先算好的结果",
   "log": [],
-  "created_at": "2026-11-29T22:58:11",
+  "created_at": "2026-11-30T05:40:56",
   "planner": "solver",
   "asset_id": "ktq_long",
   "target_id": "ytz_head",
@@ -374,5 +374,6 @@
     "title": "长发剪短：ktq 长发 → ytz 的发型",
     "blurb": "规划器从一头长发反推沙龙剪法，再顺着目标发流吹干定型、干剪修形。",
     "film_job": "7fd3deda22f05ecca49f92e1acbe42c2"
-  }
+  },
+  "track": true
 }
