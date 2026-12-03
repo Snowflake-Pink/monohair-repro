@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Single-operation haircut plan v1.0",
+  "description": "与 haircut_tool.validate_plan 对应的单文件结构约定。方案只能有一个指定区域的平剪或柔化发尾操作；source_target 存在时，运行时另检查固定目标、固定区域、柔化参数和保护长度。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "operations"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "1.0", "default": "1.0"},
+    "asset_id": {"type": "string", "pattern": "\\S"},
+    "source_target": {"type": "string", "pattern": "\\S"},
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {"oneOf": [{"$ref": "#/$defs/planeOperation"}, {"$ref": "#/$defs/softOperation"}]}
+    }
+  },
+  "$defs": {
+    "planeOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "region", "cut_below_nose_mm", "cut_slope", "min_keep_length_mm"],
+      "properties": {
+        "op": {"type": "string", "const": "cut_plane"},
+        "region": {"type": "string", "enum": ["all", "front", "back", "left", "right"]},
+        "cut_below_nose_mm": {"type": "number", "minimum": 0, "maximum": 300},
+        "cut_slope": {"type": "number", "minimum": -1, "maximum": 1},
+        "min_keep_length_mm": {"type": "number", "minimum": 1, "maximum": 200}
+      }
+    },
+    "softOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "region", "cut_below_nose_mm", "cut_slope", "min_keep_length_mm", "softness_mm", "seed"],
+      "properties": {
+        "op": {"type": "string", "const": "cut_soft"},
+        "region": {"type": "string", "enum": ["all", "front", "back", "left", "right"]},
+        "cut_below_nose_mm": {"type": "number", "minimum": 0, "maximum": 300},
+        "cut_slope": {"type": "number", "minimum": -1, "maximum": 1},
+        "min_keep_length_mm": {"type": "number", "minimum": 1, "maximum": 200},
+        "softness_mm": {"type": "number", "minimum": 0, "maximum": 20},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "source": "v0_0000.jpg",
+  "video": "IMG_3069.mov",
+  "time_seconds": 0.0,
+  "source_sha256": "9e3572ea02c30dd55755f096d9792277c37d71c820c8082a74d054d66fbfbdba",
+  "eye": "image-right / subject-left",
+  "method": "same-person observed open-eye texture; corners and surrounding landmarks; feathered local exposure match",
+  "geometry": "unchanged",
+  "no_mirroring": true,
+  "no_generated_pixels": true,
+  "gain": [
+    1.1692307692307693,
+    1.1428571428571428,
+    1.0714285714285714
+  ],
+  "planned_texels": 11768,
+  "core_texels": 4274,
+  "hashes_before": {
+    "head.obj": "c95ff3d4d2d5c0e380e1512f5bfda7ca2158dc3fe957514526a70da2743ae66d",
+    "scalp.obj": "e891fb2f6a04ffb7050ce63bd102ae749eb5e68efa70bc26ee5fd2d09633c2a4",
+    "source_mapping.npz": "1f5516f9c85a8c65dab1eccc2194e7fd5f70c474d29d66181a5fa5c02bbf064d",
+    "head_texture.png": "82e8dbfe6d6e06efbf0994acf4c3393c4ef1d600a20e601aa9d33adc1543b296"
+  },
+  "changed_texels": 10386,
+  "outside_roi_unchanged": true,
+  "geometry_and_mapping_hashes_unchanged": true,
+  "source_core_mae": 0.24420870036218678,
+  "glb_embedded_textures_match_png": true
+}

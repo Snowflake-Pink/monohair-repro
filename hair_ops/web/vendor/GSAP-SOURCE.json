@@ -1,0 +1,13 @@
+{
+  "package": "gsap",
+  "version": "3.15.1",
+  "source": "https://registry.npmjs.org/gsap/-/gsap-3.15.1.tgz",
+  "integrity": "sha512-63yjWRFWj3QRP1UOuD8kcidCcy3nxb1mMRpwHr/xJRvPfm9GtWOXFAYUiL0ro1fgPq2nY53LR+98pAgy9BumBg==",
+  "license": "https://gsap.com/standard-license",
+  "copyright": "2026 GreenSock. Original distribution header retained.",
+  "files": {
+    "gsap/gsap-core.js": "731756fb6a7cae2fa6878ac15a3030a4c2721c1c1b3f1c909431066eb4deef55",
+    "gsap/index.js": "070038235ba75ec2186d054ebd83ae94e6de6a971f5d3f3d6cd1037551f94faa",
+    "gsap/CSSPlugin.js": "6afa874c23bb783a5f7dfac7f3ae22b72758b2d78c083e10faa1cbee406b0c36"
+  }
+}

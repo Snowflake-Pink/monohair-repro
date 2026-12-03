@@ -1,0 +1,129 @@
+{
+  "id": "fae6a5725bba524f8a2a8766f10ae848",
+  "kind": "plan",
+  "status": "completed",
+  "progress": 1.0,
+  "message": "示例：预先算好的结果",
+  "log": [],
+  "created_at": "2026-11-30T05:40:56",
+  "planner": "solver",
+  "asset_id": "ytz_head",
+  "target_id": "ktq_head",
+  "perm": false,
+  "result_dir": ".",
+  "render_from": "runs/restyle/ytz_to_ktq",
+  "summary": {
+    "title": "剪发 + 吹干定型：换成 ktq 的发型",
+    "steps": [
+      {
+        "id": "s01_lifted",
+        "type": "cut_lifted",
+        "title": "侧向拉出剪 · 整头",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 19.475466585150805,
+        "editable": true
+      },
+      {
+        "id": "styling",
+        "type": "styling",
+        "title": "吹干定型",
+        "phase": "定型",
+        "editable": false,
+        "purpose": "剪不能改变头发的走向，走向靠吹干定型：顺着目标发型的发流，从脸前开始绕头一周，每一区边梳边吹，从发根顺到发尾。"
+      },
+      {
+        "id": "dry_trim",
+        "type": "cut_length",
+        "title": "干剪修形",
+        "phase": "修形",
+        "purpose": "定型以后拿结果对照目标的三维轮廓：哪一缕伸出了目标的范围，就从那里剪掉。要剪掉的部分先用红色标出。",
+        "mean_removed_mm": null,
+        "editable": false
+      }
+    ],
+    "editable_plan": {
+      "schema_version": "1.0",
+      "asset_id": "ytz_head",
+      "units": "mm",
+      "coordinate_system": "blender_z_up_centered_v1",
+      "operations": [
+        {
+          "id": "s01_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 180.0,
+          "overdirection_deg": -60.0,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              19.193,
+              32.23,
+              267.768
+            ],
+            "normal": [
+              -0.070983,
+              -0.1192,
+              -0.99033
+            ]
+          },
+          "min_keep_length_mm": 20.0
+        }
+      ]
+    },
+    "has_dry_trim": true,
+    "has_styling": true,
+    "perm": false,
+    "metrics": {
+      "before": {
+        "iou_mean": 0.814,
+        "iou": {
+          "正面": 0.815,
+          "侧面": 0.797,
+          "顶面": 0.829
+        },
+        "width_error_mm": 6.1
+      },
+      "cut_only": {
+        "iou_mean": 0.813,
+        "iou": {
+          "正面": 0.816,
+          "侧面": 0.793,
+          "顶面": 0.83
+        },
+        "width_error_mm": 5.9
+      },
+      "result": {
+        "iou_mean": 0.924,
+        "iou": {
+          "正面": 0.93,
+          "侧面": 0.92,
+          "顶面": 0.922
+        },
+        "width_error_mm": 1.7
+      },
+      "ceiling": {
+        "iou_mean": 0.977,
+        "iou": {
+          "正面": 0.975,
+          "侧面": 0.97,
+          "顶面": 0.988
+        },
+        "width_error_mm": 0.8
+      }
+    },
+    "target_length_mm": {
+      "p10": 31.412775855849805,
+      "p50": 63.050544616276476,
+      "p90": 131.45537480304301
+    },
+    "agent": null
+  },
+  "demo": {
+    "key": "ytz_to_ktq",
+    "order": 6,
+    "title": "发型互换：ytz → ktq 的发型（规划器）",
+    "blurb": "和 Agent 规划的那份是同一个目标，这里用几何规划器求解，可以对照两者的步骤和结果。",
+    "film_job": "c27df4eae4db5808bd96d45e2b179c92"
+  },
+  "track": true
+}

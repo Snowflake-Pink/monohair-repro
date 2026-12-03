@@ -1,0 +1,907 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "C haircut, perm and dye operation sequence v1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "asset_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "units": {
+      "const": "mm"
+    },
+    "coordinate_system": {
+      "const": "blender_z_up_centered_v1"
+    },
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "front",
+                        "back",
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "strand_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uniqueItems": true
+                  },
+                  "root_height_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "azimuth_deg": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "root_brush": {
+                    "$ref": "#/$defs/root_brush"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "type": {
+                "const": "cut_plane"
+              },
+              "min_keep_length_mm": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 2000
+              },
+              "jitter_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "height_below_nose_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "slope": {
+                "type": "number",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "guide": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "plane"
+                  },
+                  "point_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "normal": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  }
+                },
+                "required": [
+                  "type",
+                  "point_mm",
+                  "normal"
+                ],
+                "additionalProperties": false
+              },
+              "pose": {
+                "enum": [
+                  "current",
+                  "rest_preview"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "height_below_nose_mm"
+                ],
+                "not": {
+                  "required": [
+                    "guide"
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "guide"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "height_below_nose_mm"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "slope"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "front",
+                        "back",
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "strand_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uniqueItems": true
+                  },
+                  "root_height_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "azimuth_deg": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "root_brush": {
+                    "$ref": "#/$defs/root_brush"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "type": {
+                "const": "cut_lifted"
+              },
+              "min_keep_length_mm": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 2000
+              },
+              "jitter_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "elevation_deg": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 180
+              },
+              "overdirection_deg": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "guide": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "plane"
+                      },
+                      "point_mm": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      "normal": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "point_mm",
+                      "normal"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "stationary"
+                      },
+                      "point_mm": {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "point_mm"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "guide"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "front",
+                        "back",
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "strand_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uniqueItems": true
+                  },
+                  "root_height_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "azimuth_deg": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "root_brush": {
+                    "$ref": "#/$defs/root_brush"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "type": {
+                "const": "cut_length"
+              },
+              "min_keep_length_mm": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 2000
+              },
+              "jitter_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "length_mm": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 2000
+              },
+              "length_map": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "length_mm"
+                ],
+                "not": {
+                  "required": [
+                    "length_map"
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "length_map"
+                ],
+                "not": {
+                  "required": [
+                    "length_mm"
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "front",
+                        "back",
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "strand_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uniqueItems": true
+                  },
+                  "root_height_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "azimuth_deg": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "root_brush": {
+                    "$ref": "#/$defs/root_brush"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "type": {
+                "const": "thin"
+              },
+              "min_keep_length_mm": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 2000
+              },
+              "jitter_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "keep_fraction_range": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 1
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "probability",
+              "keep_fraction_range"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "front",
+                        "back",
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "strand_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uniqueItems": true
+                  },
+                  "root_height_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "azimuth_deg": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "root_brush": {
+                    "$ref": "#/$defs/root_brush"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "type": {
+                "const": "perm"
+              },
+              "rod_diameter_mm": {
+                "type": "number",
+                "minimum": 4,
+                "maximum": 150
+              },
+              "wrap": {
+                "enum": [
+                  "planar",
+                  "spiral"
+                ]
+              },
+              "pitch_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "handedness": {
+                "enum": [
+                  -1,
+                  1
+                ]
+              },
+              "direction": {
+                "enum": [
+                  "inward",
+                  "outward"
+                ]
+              },
+              "time_s": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 14400
+              },
+              "washes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "tau_set_s": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 10000000.0
+              },
+              "max_setting": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "wash_decay_cycles": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 1000000.0
+              },
+              "springback_fraction": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 0.95
+              },
+              "transition_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "root_protect_mm": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "step_mm": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 5
+              },
+              "zone": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "from_tip_mm": {
+                        "type": "number",
+                        "minimum": 0.1,
+                        "maximum": 2000
+                      }
+                    },
+                    "required": [
+                      "from_tip_mm"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "start_fraction": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "end_fraction": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "start_fraction",
+                      "end_fraction"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "start_mm": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 3000
+                      },
+                      "end_mm": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 3000
+                      }
+                    },
+                    "required": [
+                      "start_mm",
+                      "end_mm"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "calibration_file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "base_placement": {
+                "enum": [
+                  "on_base",
+                  "half_off_base",
+                  "off_base"
+                ],
+                "description": "rod placement on its base section; sets the root lift of the settled-curl model (hair_ops.perm_shape), not the rest shape"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "rod_diameter_mm",
+              "time_s"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+              },
+              "type": {
+                "const": "dye"
+              },
+              "selection": {
+                "type": "object",
+                "properties": {
+                  "regions": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "all",
+                        "front",
+                        "back",
+                        "left",
+                        "right"
+                      ]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  },
+                  "strand_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "uniqueItems": true
+                  },
+                  "root_height_mm": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "azimuth_deg": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "root_brush": {
+                    "$ref": "#/$defs/root_brush"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "color"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "material": {
+      "type": "object",
+      "properties": {
+        "radius_um": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 200
+        },
+        "young_gpa": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 20
+        },
+        "density_kg_m3": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 3000
+        },
+        "provenance": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "asset_id",
+    "units",
+    "coordinate_system",
+    "operations"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "root_brush": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "properties": {
+          "center_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "radius_mm": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "mode": {
+            "enum": [
+              "add",
+              "subtract"
+            ]
+          }
+        },
+        "required": [
+          "center_mm",
+          "radius_mm",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

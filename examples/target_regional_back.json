@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "template": "bob_soft",
+  "region": "back",
+  "target": {
+    "cut_below_nose_mm": 105,
+    "cut_slope": 0.18,
+    "softness_mm": 10,
+    "seed": 23
+  },
+  "constraints": {
+    "min_keep_length_mm": 30,
+    "allow_length_increase": false,
+    "preserve_roots": true
+  }
+}

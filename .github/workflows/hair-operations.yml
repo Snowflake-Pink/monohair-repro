@@ -1,0 +1,23 @@
+name: Hair operation models
+on:
+  push:
+    paths: ['hair_ops/**', 'tests/operations/**', 'pyproject.toml', '.github/workflows/hair-operations.yml']
+  pull_request:
+    paths: ['hair_ops/**', 'tests/operations/**', 'pyproject.toml', '.github/workflows/hair-operations.yml']
+jobs:
+  operations:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e '.[test]'
+      - run: python -m pytest tests/operations -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/operations/*.test.mjs

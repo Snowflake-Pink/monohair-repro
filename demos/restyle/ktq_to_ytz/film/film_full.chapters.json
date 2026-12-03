@@ -1,0 +1,56 @@
+{
+  "duration": 76.75,
+  "displayed_strands": 74410,
+  "total_strands": 74410,
+  "chapters": [
+    {
+      "kind": "target",
+      "title": "目标发型",
+      "start": 0.0
+    },
+    {
+      "kind": "intro",
+      "title": "原始发型",
+      "start": 6.0
+    },
+    {
+      "kind": "sections",
+      "title": "分区",
+      "start": 9.8
+    },
+    {
+      "kind": "cut",
+      "title": "侧向拉出剪 · 后区",
+      "phase": "修层次",
+      "start": 15.0,
+      "share": 0.0039,
+      "removed_mm": 27.7
+    },
+    {
+      "kind": "styling",
+      "title": "吹干定型",
+      "phase": "定型",
+      "start": 29.99,
+      "share": 0.818,
+      "removed_mm": 0.0
+    },
+    {
+      "kind": "trim",
+      "title": "干剪修形",
+      "phase": "修形",
+      "start": 42.79,
+      "share": 0.0537,
+      "removed_mm": 16.6
+    },
+    {
+      "kind": "outro",
+      "title": "剪前 / 剪后",
+      "start": 56.75
+    },
+    {
+      "kind": "compare",
+      "title": "结果与目标",
+      "start": 64.75
+    }
+  ]
+}

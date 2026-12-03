@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+/outputs/
+/research/
+/validation/
+/examples/
+/assets/*
+!/assets/template_landmarks.json
+!/assets/head_template.obj
+!/assets/scalp_mask.png
+/video_colmap/*
+!/video_colmap/*.py
+!/video_colmap/*.swift
+!/video_colmap/*.md
+!/video_colmap/*.txt

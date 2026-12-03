@@ -1,0 +1,5 @@
+# Local geometry, previews and offline checks; no model client is needed.
+numpy>=1.23.5
+scipy>=1.9
+matplotlib>=3.6
+pytest>=7

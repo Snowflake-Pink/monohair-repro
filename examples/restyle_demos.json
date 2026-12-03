@@ -1,0 +1,26 @@
+{
+  "about": "Built-in demos of the workbench's 按目标发型规划 panel: finished results shown without running anything. Paths are relative to the workbench's data root; demos whose files are not on this machine are skipped. Install with: python -m hair_ops.restyle_jobs install-demos",
+  "data": {"hf_repo": "PincoLi/monohair-repro", "hf_path": "restyle_demos",
+           "about": "The full planning results (runs/restyle/...) and head + hair assets (assets/...) the demos were made from, laid out as under the data root (about 1 GB). Needed to re-render a demo's film or load it into the editor; the demos themselves are in demos/restyle. Fetch with: python -m hair_ops.restyle_jobs fetch-demo-data"},
+  "demos": [
+    {"key": "ktq_long_to_ytz", "order": 1, "title": "长发剪短：ktq 长发 → ytz 的发型",
+     "blurb": "规划器从一头长发反推沙龙剪法，再顺着目标发流吹干定型、干剪修形。",
+     "restyle": "runs/restyle/ktq_long_to_ytz", "film": "runs/film/ktq_long_to_ytz.mp4", "planner": "solver"},
+    {"key": "long_wavy_to_short_curly", "order": 2, "title": "长卷发 → 短卷发：剪 + 烫 + 定型",
+     "blurb": "大波浪长发先剪短，再分区上卷杠烫发，最后定型、干剪，接近目标短卷发。",
+     "restyle": "runs/restyle/me_to_short_curly1", "film": "runs/film/me_to_short_curly1.mp4", "planner": "solver"},
+    {"key": "ytz_to_ktq_agent_haiku", "order": 3, "title": "Agent 规划：ytz → ktq 的发型",
+     "blurb": "Claude Code（haiku）逐步调用规划工具，自己决定剪哪里、要不要烫、何时定稿。",
+     "restyle": "runs/restyle/ytz_to_ktq_agent_haiku", "film": "runs/film/ytz_to_ktq_agent_haiku.mp4", "planner": "agent", "model": "haiku"},
+    {"key": "layered_lob", "order": 4, "title": "沙龙剪法：大波浪剪成分层 lob",
+     "blurb": "手写的剪发方案拍成逐步演示；可以直接载入编辑器修改。",
+     "plan": "examples/film/layered_lob.plan.json", "script": "examples/film/layered_lob.script.json",
+     "asset_config": "assets/big_wavy1/asset.json", "strands": 80000, "film": "runs/film/layered_lob.mp4"},
+    {"key": "ktq_to_ytz", "order": 5, "title": "发型互换：ktq → ytz 的发型",
+     "blurb": "两位同学的发型互换，规划器求剪法，再吹干定型、干剪修形。",
+     "restyle": "runs/restyle/ktq_to_ytz", "film": "runs/film/ktq_to_ytz.mp4", "planner": "solver"},
+    {"key": "ytz_to_ktq", "order": 6, "title": "发型互换：ytz → ktq 的发型（规划器）",
+     "blurb": "和 Agent 规划的那份是同一个目标，这里用几何规划器求解，可以对照两者的步骤和结果。",
+     "restyle": "runs/restyle/ytz_to_ktq", "film": "runs/film/ytz_to_ktq.mp4", "planner": "solver"}
+  ]
+}

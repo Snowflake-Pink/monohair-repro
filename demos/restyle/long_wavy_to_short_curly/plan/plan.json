@@ -1,0 +1,342 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "me_big_wavy1",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {
+      "id": "s01_lifted",
+      "type": "cut_lifted",
+      "elevation_deg": 180.0,
+      "overdirection_deg": -6.938,
+      "guide": {
+        "type": "plane",
+        "point_mm": [
+          257.227,
+          -238.833,
+          246.025
+        ],
+        "normal": [
+          0.600096,
+          -0.557183,
+          0.573962
+        ]
+      },
+      "min_keep_length_mm": 20.0
+    },
+    {
+      "id": "s02_lifted",
+      "type": "cut_lifted",
+      "elevation_deg": 6.878,
+      "overdirection_deg": -31.143,
+      "guide": {
+        "type": "plane",
+        "point_mm": [
+          9.115,
+          45.184,
+          -7.226
+        ],
+        "normal": [
+          0.195369,
+          0.968425,
+          -0.154866
+        ]
+      },
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "root_height_mm": [
+          389.0,
+          439.8
+        ]
+      }
+    },
+    {
+      "id": "s03_lifted",
+      "type": "cut_lifted",
+      "elevation_deg": 137.326,
+      "overdirection_deg": -44.923,
+      "guide": {
+        "type": "plane",
+        "point_mm": [
+          102.866,
+          30.38,
+          -18.927
+        ],
+        "normal": [
+          -0.944457,
+          -0.278934,
+          0.173775
+        ]
+      },
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "azimuth_deg": [
+          296.4,
+          146.6
+        ]
+      }
+    },
+    {
+      "id": "s04_lifted",
+      "type": "cut_lifted",
+      "elevation_deg": 40.517,
+      "overdirection_deg": -151.363,
+      "guide": {
+        "type": "plane",
+        "point_mm": [
+          -17.419,
+          86.873,
+          4.372
+        ],
+        "normal": [
+          -0.196365,
+          0.979292,
+          0.04928
+        ]
+      },
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "regions": [
+          "front",
+          "left",
+          "right"
+        ]
+      }
+    },
+    {
+      "id": "s05_lifted",
+      "type": "cut_lifted",
+      "elevation_deg": 9.322,
+      "overdirection_deg": -86.946,
+      "guide": {
+        "type": "plane",
+        "point_mm": [
+          120.166,
+          68.661,
+          311.231
+        ],
+        "normal": [
+          -0.352791,
+          -0.20158,
+          -0.913731
+        ]
+      },
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "azimuth_deg": [
+          231.0,
+          267.2
+        ],
+        "root_height_mm": [
+          444.2,
+          468.3
+        ]
+      }
+    },
+    {
+      "id": "s06_stationary",
+      "type": "cut_lifted",
+      "guide": {
+        "type": "stationary",
+        "point_mm": [
+          -109.755,
+          174.724,
+          570.809
+        ]
+      },
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "root_height_mm": [
+          477.6,
+          507.0
+        ]
+      }
+    },
+    {
+      "id": "s07_stationary",
+      "type": "cut_lifted",
+      "guide": {
+        "type": "stationary",
+        "point_mm": [
+          -101.309,
+          -195.192,
+          199.04
+        ]
+      },
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "root_height_mm": [
+          477.6,
+          507.0
+        ]
+      }
+    },
+    {
+      "id": "s08_uniform",
+      "type": "cut_length",
+      "length_mm": 261.621,
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "regions": [
+          "back",
+          "left",
+          "right"
+        ],
+        "root_height_mm": [
+          459.9,
+          507.0
+        ]
+      }
+    },
+    {
+      "id": "perm_fringe",
+      "type": "perm",
+      "selection": {
+        "azimuth_deg": [
+          220.0,
+          320.0
+        ],
+        "root_height_mm": [
+          410,
+          525
+        ]
+      },
+      "rod_diameter_mm": 14.0,
+      "wrap": "spiral",
+      "pitch_mm": 70.0,
+      "handedness": 1,
+      "direction": "inward",
+      "time_s": 1200.0,
+      "root_protect_mm": 18.0,
+      "transition_mm": 12.0,
+      "zone": {
+        "start_fraction": 0.0,
+        "end_fraction": 1.0
+      },
+      "base_placement": "on_base"
+    },
+    {
+      "id": "perm_top",
+      "type": "perm",
+      "selection": {
+        "root_height_mm": [
+          457,
+          525
+        ],
+        "azimuth_deg": [
+          320.0,
+          220.0
+        ]
+      },
+      "rod_diameter_mm": 12.0,
+      "wrap": "spiral",
+      "pitch_mm": 60.0,
+      "handedness": 1,
+      "direction": "inward",
+      "time_s": 1200.0,
+      "root_protect_mm": 18.0,
+      "transition_mm": 12.0,
+      "zone": {
+        "start_fraction": 0.0,
+        "end_fraction": 1.0
+      },
+      "base_placement": "on_base"
+    },
+    {
+      "id": "perm_left",
+      "type": "perm",
+      "selection": {
+        "regions": [
+          "left"
+        ],
+        "root_height_mm": [
+          -200,
+          457
+        ],
+        "azimuth_deg": [
+          320.0,
+          220.0
+        ]
+      },
+      "rod_diameter_mm": 14.0,
+      "wrap": "spiral",
+      "pitch_mm": 70.0,
+      "handedness": -1,
+      "direction": "inward",
+      "time_s": 1200.0,
+      "root_protect_mm": 18.0,
+      "transition_mm": 12.0,
+      "zone": {
+        "start_fraction": 0.0,
+        "end_fraction": 1.0
+      },
+      "base_placement": "on_base"
+    },
+    {
+      "id": "perm_right",
+      "type": "perm",
+      "selection": {
+        "regions": [
+          "right"
+        ],
+        "root_height_mm": [
+          -200,
+          457
+        ],
+        "azimuth_deg": [
+          320.0,
+          220.0
+        ]
+      },
+      "rod_diameter_mm": 20.0,
+      "wrap": "spiral",
+      "pitch_mm": 100.0,
+      "handedness": 1,
+      "direction": "inward",
+      "time_s": 1200.0,
+      "root_protect_mm": 18.0,
+      "transition_mm": 12.0,
+      "zone": {
+        "start_fraction": 0.0,
+        "end_fraction": 1.0
+      },
+      "base_placement": "on_base"
+    },
+    {
+      "id": "perm_back",
+      "type": "perm",
+      "selection": {
+        "regions": [
+          "back"
+        ],
+        "root_height_mm": [
+          -200,
+          457
+        ],
+        "azimuth_deg": [
+          320.0,
+          220.0
+        ]
+      },
+      "rod_diameter_mm": 12.0,
+      "wrap": "spiral",
+      "pitch_mm": 60.0,
+      "handedness": 1,
+      "direction": "inward",
+      "time_s": 1200.0,
+      "root_protect_mm": 18.0,
+      "transition_mm": 12.0,
+      "zone": {
+        "start_fraction": 0.0,
+        "end_fraction": 1.0
+      },
+      "base_placement": "on_base"
+    },
+    {
+      "id": "dry_trim",
+      "type": "cut_length",
+      "length_map": "length_goal.npz",
+      "min_keep_length_mm": 1.0
+    }
+  ]
+}

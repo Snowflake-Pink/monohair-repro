@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "status": "prepared_not_run",
+  "purpose": "Future real Astra tool-use experiments. This file is not executed by offline acceptance.",
+  "cases": [
+    {
+      "id": "big_wavy_bob",
+      "asset_config": "assets/big_wavy1/asset.json",
+      "target": "examples/target_bob.json",
+      "request": "请在这个长卷发模型上做水平齐剪：剪线为工具估计的鼻尖下方85毫米，沿发丝至少保留20毫米，保持发根位置，不把头发变长。先检查资产，再生成候选、检查结果并选定。说明哪些发丝被剪短，哪些保持原样。",
+      "expected_status": "completed",
+      "baseline_case": "big_wavy_bob"
+    },
+    {
+      "id": "big_wavy_longer",
+      "asset_config": "assets/big_wavy1/asset.json",
+      "target": "examples/target_bob_110mm.json",
+      "request": "请做一个保留得较长的水平齐剪：剪线为工具估计的鼻尖下方110毫米，沿发丝至少保留20毫米，保持发根且不增加发丝长度。调用工具执行并独立检查。",
+      "expected_status": "completed",
+      "baseline_reference": "runs/bob_rules_110mm_verified"
+    },
+    {
+      "id": "big_wavy_protected",
+      "asset_config": "assets/big_wavy1/asset.json",
+      "target": "examples/target_protected.json",
+      "request": "请尝试在估计鼻尖高度水平齐剪，但每根发丝沿曲线必须至少保留200毫米，保持发根且不能加长。保护长度优先。如果因此无法完全达到剪线，请保留受保护发丝并明确报告部分达成，不能降低保护长度。",
+      "expected_status": "partial",
+      "baseline_case": "big_wavy_protected"
+    },
+    {
+      "id": "short_curly_bob",
+      "asset_config": "assets/short_curly1/asset.json",
+      "target": "examples/target_short_curly_bob.json",
+      "request": "请在这个短卷发模型上做水平齐剪：剪线为工具估计的鼻尖下方85毫米，每根发丝沿曲线至少保留20毫米，保持发根，不增加长度。原本没有到剪线的短发保持原样。请检查后再选定结果。",
+      "expected_status": "completed",
+      "baseline_case": "short_curly_bob"
+    },
+    {
+      "id": "short_curly_protected",
+      "asset_config": "assets/short_curly1/asset.json",
+      "target": "examples/target_short_curly_protected.json",
+      "request": "请尝试把这个短卷发剪到估计鼻尖高度，同时每根发丝沿曲线至少保留200毫米，保持发根，不增加长度。保护长度优先；如果目标只能部分达成，请如实报告受保护和不可达数量。",
+      "expected_status": "partial",
+      "baseline_case": "short_curly_protected"
+    }
+  ],
+  "evaluation_note": "Evaluate geometry with the unchanged target and compare call logs, failures, candidate counts, elapsed time, tokens and honest partial reporting. These structured-target tasks do not establish arbitrary natural-language or reference-image understanding, or superiority over the deterministic baseline."
+}

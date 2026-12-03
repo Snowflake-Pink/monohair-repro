@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "short_curly1",
+  "hair_path": "assets/short_curly1/connected_strands.hair",
+  "bust_path": "assets/short_curly1/bust_long_tsfm.obj",
+  "scalp_path": "assets/short_curly1/scalp_tsfm.obj",
+  "input_units": "m",
+  "input_coordinate_system": "monohair_y_up",
+  "working_coordinate_system": "blender_z_up_centered_v1",
+  "source": "https://huggingface.co/PincoLi/monohair-repro/tree/main/reconstructions/short_curly1",
+  "point_order": "root_to_tip",
+  "coordinate_reference": "https://huggingface.co/PincoLi/monohair-repro#坐标系"
+}

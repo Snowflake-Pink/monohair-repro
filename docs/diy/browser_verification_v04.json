@@ -1,0 +1,132 @@
+{
+  "version": "0.4",
+  "observations": [
+    {
+      "check": "original_reference_without_running_plan",
+      "observed": {
+        "count": "选中 821 / 2,500 根显示样本",
+        "processDisabled": true,
+        "reference": "原始输入参考 · 修改后点快速预览",
+        "title": "第 1 步 · 平面修剪"
+      }
+    },
+    {
+      "check": "small_rod_shortcut",
+      "observed": {
+        "diameter": 16,
+        "explanation": "直径 16 mm（1.6 cm）；数值越小，演示卷曲通常越紧。"
+      }
+    },
+    {
+      "check": "tip_shortcut",
+      "observed": {
+        "from_tip_mm": 90
+      }
+    },
+    {
+      "check": "viewport_region_edits_selected_step",
+      "observed": {
+        "count": "选中 477 / 2,500 根显示样本",
+        "operations": [
+          {
+            "regions": [
+              "back"
+            ]
+          },
+          {
+            "regions": [
+              "left"
+            ]
+          },
+          {
+            "regions": [
+              "left"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "check": "click_hair_selects_region",
+      "observed": {
+        "count": "选中 581 / 2,500 根显示样本",
+        "regions": [
+          "front"
+        ]
+      }
+    },
+    {
+      "check": "ctrl_click_real_multi_region",
+      "observed": [
+        "back",
+        "front"
+      ]
+    },
+    {
+      "check": "keyboard_undo_restores_multi_region",
+      "observed": [
+        "back",
+        "front"
+      ]
+    },
+    {
+      "check": "keyboard_redo_restores_back_region",
+      "observed": [
+        "back"
+      ]
+    },
+    {
+      "check": "existing_process_can_play_pause",
+      "observed": "9.4 / 37.0 s"
+    },
+    {
+      "check": "existing_comparison_still_available",
+      "observed": {
+        "stage": "03 · cut_length_1",
+        "verified": "通过"
+      }
+    },
+    {
+      "check": "source_reload_disabled_during_run",
+      "observed": true
+    },
+    {
+      "check": "new_quick_preview_remains_unverified",
+      "observed": {
+        "downloads": 0,
+        "status": "仅抽样预览",
+        "verified": "未验收"
+      }
+    },
+    {
+      "check": "source_asset_switch_short_curly",
+      "observed": {
+        "asset": "short_curly1",
+        "count": "选中 2,500 / 2,500 根显示样本",
+        "source": "原始头发 · 短卷发"
+      }
+    },
+    {
+      "check": "narrow_reference_layout",
+      "observed": {
+        "caption": "第 1 步 · 平面修剪",
+        "controls": 601,
+        "scrollWidth": 625,
+        "width": 625
+      }
+    },
+    {
+      "check": "narrow_editor_actions_visible",
+      "observed": {
+        "actionsBottom": 773.1953125,
+        "editorTop": 78.1953125,
+        "height": 800,
+        "overflow": false
+      }
+    },
+    {
+      "check": "final_browser_console_errors",
+      "observed": []
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# Restored payloads remain local; versioned volumes are the source of truth.
+/capture3073/
+/capture3069/
+/capture3065/
+# Curated model-only evidence is intentionally included.
+!evidence/**/*.jpg

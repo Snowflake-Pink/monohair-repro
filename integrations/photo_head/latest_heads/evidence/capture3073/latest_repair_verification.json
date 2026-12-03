@@ -1,0 +1,18 @@
+{
+  "case": "capture3073",
+  "source": "v0_0007.jpg",
+  "source_video": "IMG_3073.mov",
+  "source_time_seconds": 1.4000000000000001,
+  "source_detail_core_pixels": 23507,
+  "source_eye_mae_0_255": 0.24883924251626846,
+  "geometry_obj_mtl_mapping_bytewise_unchanged": true,
+  "all_outside_planned_texture_texels_bytewise_unchanged": true,
+  "changed_texels": 52226,
+  "full_brow_detail_pixels_unchanged": 31123,
+  "independent_eye_surface_bounds_pass": true,
+  "scalp_surface_texture_unchanged": true,
+  "glb_geometry_uv_and_embedded_texture_match": true,
+  "gutter_only_empty_atlas_pixels": true,
+  "scope": "Original video texture only; no new independent eyeball/eyelid geometry or animation rig",
+  "note": "Identity and appearance still require visual review; original iris reflections retained"
+}

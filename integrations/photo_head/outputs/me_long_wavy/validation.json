@@ -1,0 +1,156 @@
+{
+  "status": "passed point checks and browser multiview review; hairstyle transfer preview",
+  "source_url": "https://huggingface.co/PincoLi/monohair-repro",
+  "source_revision": "a401e37bb58f1455635038426fa31e7b511bdd44",
+  "source_case": "big_wavy1",
+  "license": "CC BY-NC 4.0",
+  "attribution": "PincoLi/monohair-repro, MonoHair big_wavy1 reconstruction",
+  "personal_hair_reconstruction": false,
+  "description": "Real reconstructed sample wig transplanted onto a personal scanned face + estimated head",
+  "units": "metres",
+  "axes": "Y up, +Z face",
+  "source_hair_sha256": "8eb42eeaafaeb53a4c2e8448a1aa6eeb96b7582de6a5a79a769c5814666b1e23",
+  "output_hair_sha256": "8478d935bf7ffe693624b79691259c910656f457af094541705bac34fd86ffdf",
+  "source_strands": 173205,
+  "retained_strands": 145304,
+  "filtered_by_root_distance": 27901,
+  "filter_interpretation": "Root distance threshold rejects unrooted or poorly attached source fragments; not a ground-truth fragment classification",
+  "source_root_threshold_m": 0.008,
+  "global_wig_to_head": [
+    [
+      1.08160817259606,
+      -0.0852553666304706,
+      -0.18511943436882922,
+      0.15436727563268998
+    ],
+    [
+      0.11631089390652584,
+      1.0791423484942966,
+      0.18258556676744872,
+      -1.8334558324382961
+    ],
+    [
+      0.16736026553216396,
+      -0.19899054171952207,
+      1.0694892366798663,
+      0.364594779009195
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "initial_registration": {
+    "template_to_wig": [
+      [
+        0.9773801409495867,
+        -0.04158418826510924,
+        0.0807972430015805,
+        0.05777831298129133
+      ],
+      [
+        0.06422032923880719,
+        0.9335806762790374,
+        -0.29636506086885595,
+        0.3921852904592806
+      ],
+      [
+        -0.06428987869629023,
+        0.3003785200004695,
+        0.9322923014444078,
+        -0.4217617848831208
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "template_to_person": [
+      [
+        1.0635685264496757,
+        -0.1801764624326403,
+        -0.05992775323522747,
+        0.26150117348283525
+      ],
+      [
+        0.1712444308570033,
+        1.057474531718215,
+        -0.14019936998681934,
+        -1.4805194443496206
+      ],
+      [
+        0.08203802851741372,
+        0.12851832876869848,
+        1.0695726738863396,
+        -0.15484627996656278
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "trimmed_icp_rmse_m": 0.006819476161673169,
+    "note": "approximate anatomical initialization; root surface fitting follows"
+  },
+  "source_root_distance_m": {
+    "min": 1.0146487506862159e-07,
+    "median": 0.0024262890095900734,
+    "p95": 0.016783323902556203,
+    "max": 0.038926865889980934
+  },
+  "root_displacement_m": {
+    "min": 5.364266987371932e-07,
+    "median": 0.010090582981782798,
+    "p95": 0.024209635864683166,
+    "max": 0.03158377220733905
+  },
+  "root_surface_distance_m": {
+    "min": 0.00014959924714542328,
+    "median": 0.0001499857498068504,
+    "p95": 0.00015000150157062686,
+    "max": 0.00015000760898840936
+  },
+  "collision_repair_counts": [
+    3737,
+    0,
+    0
+  ],
+  "checked_near_head_points": 20681,
+  "sampled_local_signed_distance_m": {
+    "min": -0.002123592421412468,
+    "median": 0.0027083922065183033,
+    "p95": 0.04023478625501585,
+    "max": 0.07365350480897612
+  },
+  "note": "Point sample only; not exhaustive strand segment intersections or strand/strand physics. Bare scalp and scale are estimates.",
+  "head_inputs_unchanged": {
+    "head.obj": true,
+    "scalp.obj": true,
+    "head_texture.png": true
+  },
+  "head_sha256": {
+    "head.obj": "6a0da7d6eb82da9bbdbdfc1f50b7ce0b4000ab5561ec1ebc789000c72b00f540",
+    "scalp.obj": "433e0b39442564137cf135904ed5a22261cacd4012d1120648aca075901a6689",
+    "head_texture.png": "df4b0b5217acfd4a570d1fc3bbdf538171b425b837aee76ace27f462d2bb9aff"
+  },
+  "collision_repair_interpretation": "Only points classified inside the watertight head were moved; zero new corrections in the last two passes.",
+  "sampled_inside_head_points": 0,
+  "sampled_inside_over_1mm": 0,
+  "sampled_inside_max_depth_m": 0.0,
+  "collision_test": "Independent exact triangle proximity and ray-parity containment in batches of 128 points",
+  "independent_verification_seconds": 68.33640694618225,
+  "browser_review_views": [
+    "front",
+    "side",
+    "back",
+    "top",
+    "workbench source",
+    "workbench cut/dye preview comparison"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "repository": "https://huggingface.co/PincoLi/monohair-repro",
+  "revision": "a401e37bb58f1455635038426fa31e7b511bdd44",
+  "case": "big_wavy1",
+  "license": "CC BY-NC 4.0",
+  "description": "Wavy wig reconstruction; not personal hair",
+  "downloaded_files": [
+    "connected_strands.hair",
+    "bust_long_tsfm.obj",
+    "scalp_tsfm.obj"
+  ]
+}

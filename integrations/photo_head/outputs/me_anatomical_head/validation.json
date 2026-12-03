@@ -1,0 +1,68 @@
+{
+  "status": "passed",
+  "vertices": 26646,
+  "triangles": 50374,
+  "watertight": true,
+  "consistent_winding": true,
+  "connected_components": 1,
+  "minimum_triangle_area_m2": 1.5624198842668308e-09,
+  "protected_scan_vertices": 6618,
+  "protected_max_position_error_m": 0.0,
+  "central_feature_texture_max_error_0_255": 8.51643180510564e-06,
+  "transition_position_change_p95_m": 0.004532107315806803,
+  "transition_position_change_max_m": 0.013249676623303381,
+  "scalp_coordinates_and_indices_match": true,
+  "glb_obj_match": true,
+  "growth_surface_components": 1,
+  "growth_surface_winding_consistent": true,
+  "seam_angles_before": {
+    "all": {
+      "edges": 442,
+      "median_deg": 13.295300278552578,
+      "p95_deg": 158.8822426095452,
+      "max_deg": 179.56608622938484
+    },
+    "forehead": {
+      "edges": 94,
+      "median_deg": 6.996596205010914,
+      "p95_deg": 49.87563519519469,
+      "max_deg": 174.11763065414308
+    },
+    "rear": {
+      "edges": 178,
+      "median_deg": 13.88888627855132,
+      "p95_deg": 51.07290124166336,
+      "max_deg": 95.6216965232567
+    }
+  },
+  "seam_angles_after": {
+    "all": {
+      "edges": 442,
+      "median_deg": 1.832080638055622,
+      "p95_deg": 19.643362966078247,
+      "max_deg": 172.3033147877326
+    },
+    "forehead": {
+      "edges": 92,
+      "median_deg": 1.3204831475631138,
+      "p95_deg": 3.607357758667537,
+      "max_deg": 157.77196691647768
+    },
+    "rear": {
+      "edges": 182,
+      "median_deg": 2.255713786041464,
+      "p95_deg": 17.209727711600145,
+      "max_deg": 29.666131396996242
+    }
+  },
+  "head_estimation": "template prior in unobserved areas; not a measured bald skull",
+  "real_team_hair_integration_verified": false,
+  "self_intersections": "not exhaustively tested; multiview visual inspection required",
+  "sha256": {
+    "head.glb": "145f78e2da966c8a0ca2cb59aca78266d81e0074a30a6d92b9614ba7269c0d12",
+    "head.obj": "6a0da7d6eb82da9bbdbdfc1f50b7ce0b4000ab5561ec1ebc789000c72b00f540",
+    "scalp.glb": "bb6659f508f5a3684a40ed57a1b5ffb52e9223d95c22619b7bb5b878b7f262e7",
+    "scalp.obj": "433e0b39442564137cf135904ed5a22261cacd4012d1120648aca075901a6689",
+    "head_texture.png": "df4b0b5217acfd4a570d1fc3bbdf538171b425b837aee76ace27f462d2bb9aff"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "ktq_head",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {
+      "id": "s01_lifted",
+      "type": "cut_lifted",
+      "elevation_deg": 143.085,
+      "overdirection_deg": -62.375,
+      "guide": {
+        "type": "plane",
+        "point_mm": [
+          99.283,
+          -36.567,
+          276.546
+        ],
+        "normal": [
+          -0.335308,
+          0.123497,
+          -0.933979
+        ]
+      },
+      "min_keep_length_mm": 20.0,
+      "selection": {
+        "regions": [
+          "back"
+        ]
+      }
+    },
+    {
+      "id": "dry_trim",
+      "type": "cut_length",
+      "length_map": "length_goal.npz",
+      "min_keep_length_mm": 1.0
+    }
+  ]
+}

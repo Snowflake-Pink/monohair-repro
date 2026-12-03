@@ -1,0 +1,151 @@
+{
+  "date": "2026-10-26",
+  "surface": "local in-app browser",
+  "observations": [
+    {
+      "check": "restored_three_step_draft_and_full_result",
+      "observed": {
+        "asset": "big_wavy1",
+        "plan": {
+          "asset_id": "big_wavy1",
+          "coordinate_system": "blender_z_up_centered_v1",
+          "operations": [
+            {
+              "height_below_nose_mm": 110,
+              "id": "back_cut",
+              "min_keep_length_mm": 30,
+              "selection": {
+                "regions": [
+                  "back"
+                ]
+              },
+              "slope": 0.18,
+              "type": "cut_plane"
+            },
+            {
+              "id": "back_perm",
+              "rod_diameter_mm": 32,
+              "root_protect_mm": 30,
+              "selection": {
+                "regions": [
+                  "back"
+                ]
+              },
+              "time_s": 900,
+              "type": "perm",
+              "zone": {
+                "from_tip_mm": 60
+              }
+            },
+            {
+              "id": "cut_length_1",
+              "jitter_mm": 0,
+              "length_mm": 120,
+              "min_keep_length_mm": 30,
+              "seed": 7,
+              "selection": {
+                "regions": [
+                  "left"
+                ]
+              },
+              "type": "cut_length"
+            }
+          ],
+          "schema_version": "1.0",
+          "units": "mm"
+        },
+        "total": "173,205",
+        "verified": "通过"
+      }
+    },
+    {
+      "check": "changed_draft_marks_old_result",
+      "observed": "参数已改，画面仍是上一版"
+    },
+    {
+      "check": "undo_to_110",
+      "observed": 110
+    },
+    {
+      "check": "redo_to_111",
+      "observed": 111
+    },
+    {
+      "check": "adopt_result_after_server_validation",
+      "observed": 110
+    },
+    {
+      "check": "duplicate_then_reorder",
+      "observed": [
+        "back_cut",
+        "back_perm",
+        "cut_length_2",
+        "cut_length_1"
+      ]
+    },
+    {
+      "check": "short_asset_draft_restored",
+      "observed": {
+        "asset": "short_curly1",
+        "operations": [
+          {
+            "type": "cut_plane"
+          },
+          {
+            "diameter": 19,
+            "type": "perm"
+          }
+        ]
+      }
+    },
+    {
+      "check": "named_plan_load_restores_parameters",
+      "observed": [
+        {
+          "height_below_nose_mm": 110,
+          "id": "back_cut",
+          "min_keep_length_mm": 30,
+          "selection": {
+            "regions": [
+              "back"
+            ]
+          },
+          "slope": 0.18,
+          "type": "cut_plane"
+        },
+        {
+          "id": "back_perm",
+          "rod_diameter_mm": 32,
+          "root_protect_mm": 30,
+          "selection": {
+            "regions": [
+              "back"
+            ]
+          },
+          "time_s": 900,
+          "type": "perm",
+          "zone": {
+            "from_tip_mm": 60
+          }
+        },
+        {
+          "id": "cut_length_1",
+          "jitter_mm": 0,
+          "length_mm": 120,
+          "min_keep_length_mm": 30,
+          "seed": 7,
+          "selection": {
+            "regions": [
+              "left"
+            ]
+          },
+          "type": "cut_length"
+        }
+      ]
+    },
+    {
+      "check": "browser_console_errors",
+      "observed": []
+    }
+  ]
+}

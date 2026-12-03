@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {"id": "back_outline", "type": "cut_plane", "height_below_nose_mm": 145, "slope": 0.25, "jitter_mm": 5, "seed": 11,
+     "selection": {"regions": ["back"]}},
+    {"id": "side_outline", "type": "cut_plane", "height_below_nose_mm": 145, "slope": 0.25, "jitter_mm": 5, "seed": 12,
+     "selection": {"regions": ["right", "front", "left"]}},
+    {"id": "back_layers", "type": "cut_length", "length_mm": 250, "jitter_mm": 6, "seed": 13,
+     "selection": {"regions": ["back"], "root_height_mm": [440, 600]}},
+    {"id": "top_layers", "type": "cut_lifted", "guide": {"type": "stationary", "point_mm": [-17, -45, 735]}, "jitter_mm": 6, "seed": 14,
+     "selection": {"root_height_mm": [470, 600]}},
+    {"id": "face_frame", "type": "cut_lifted", "guide": {"type": "stationary", "point_mm": [-17, -250, 290]}, "jitter_mm": 5, "seed": 15,
+     "selection": {"azimuth_deg": [212, 328]}},
+    {"id": "texture", "type": "thin", "probability": 0.6, "keep_fraction_range": [0.86, 0.98], "seed": 16,
+     "selection": {"regions": ["all"]}}
+  ]
+}

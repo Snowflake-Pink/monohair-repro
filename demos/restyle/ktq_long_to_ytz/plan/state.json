@@ -1,0 +1,379 @@
+{
+  "id": "0676cb6416465fe0bf091deb86ea8d64",
+  "kind": "plan",
+  "status": "completed",
+  "progress": 1.0,
+  "message": "示例：预先算好的结果",
+  "log": [],
+  "created_at": "2026-11-30T05:40:56",
+  "planner": "solver",
+  "asset_id": "ktq_long",
+  "target_id": "ytz_head",
+  "perm": false,
+  "result_dir": ".",
+  "render_from": "runs/restyle/ktq_long_to_ytz",
+  "summary": {
+    "title": "剪发 + 吹干定型：换成 ytz 的发型",
+    "steps": [
+      {
+        "id": "s01_plane",
+        "type": "cut_plane",
+        "title": "定外轮廓 · 整头",
+        "phase": "去长度",
+        "purpose": "头发自然下垂，剪出这一区的外轮廓。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 179.41147817339427,
+        "editable": true
+      },
+      {
+        "id": "s02_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 0° · 前、左、右区",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 53.6964060188567,
+        "editable": true
+      },
+      {
+        "id": "s03_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 0° · 左半圈 · 下部",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 14.15269744064897,
+        "editable": true
+      },
+      {
+        "id": "s04_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 0° · 前、左、右区",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 18.83853977633145,
+        "editable": true
+      },
+      {
+        "id": "s05_lifted",
+        "type": "cut_lifted",
+        "title": "提拉 2° · 右前半圈 · 上半部",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 19.786729876802074,
+        "editable": true
+      },
+      {
+        "id": "s06_lifted",
+        "type": "cut_lifted",
+        "title": "侧向拉出剪 · 下部",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 7.432031494359557,
+        "editable": true
+      },
+      {
+        "id": "s07_lifted",
+        "type": "cut_lifted",
+        "title": "侧向拉出剪 · 右前半圈 · 上半部",
+        "phase": "修层次",
+        "purpose": "发片按规划器给的方向拉出，剪到一个引导面上：离引导面越远的发根，留得越长。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 23.49505932871798,
+        "editable": true
+      },
+      {
+        "id": "s08_stationary",
+        "type": "cut_lifted",
+        "title": "拉向一点剪 · 下部",
+        "phase": "修层次",
+        "purpose": "把这一区的发片都拉向同一点剪齐，做出由短到长的层次。这里先多留一点，吹干定型以后再干剪到目标轮廓。",
+        "mean_removed_mm": 10.557031502574253,
+        "editable": true
+      },
+      {
+        "id": "styling",
+        "type": "styling",
+        "title": "吹干定型",
+        "phase": "定型",
+        "editable": false,
+        "purpose": "剪不能改变头发的走向，走向靠吹干定型：顺着目标发型的发流，从脸前开始绕头一周，每一区边梳边吹，从发根顺到发尾。"
+      },
+      {
+        "id": "dry_trim",
+        "type": "cut_length",
+        "title": "干剪修形",
+        "phase": "修形",
+        "purpose": "定型以后拿结果对照目标的三维轮廓：哪一缕伸出了目标的范围，就从那里剪掉。要剪掉的部分先用红色标出。",
+        "mean_removed_mm": null,
+        "editable": false
+      }
+    ],
+    "editable_plan": {
+      "schema_version": "1.0",
+      "asset_id": "ktq_long",
+      "units": "mm",
+      "coordinate_system": "blender_z_up_centered_v1",
+      "operations": [
+        {
+          "id": "s01_plane",
+          "type": "cut_plane",
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              66.455,
+              20.024,
+              329.248
+            ],
+            "normal": [
+              0.197497,
+              0.059509,
+              0.978496
+            ]
+          },
+          "min_keep_length_mm": 20.0
+        },
+        {
+          "id": "s02_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 0.0,
+          "overdirection_deg": 4.611,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              -13.745,
+              -49.176,
+              350.534
+            ],
+            "normal": [
+              -0.038802,
+              -0.138824,
+              0.989557
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "regions": [
+              "front",
+              "left",
+              "right"
+            ]
+          }
+        },
+        {
+          "id": "s03_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 0.002,
+          "overdirection_deg": -2.645,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              -41.132,
+              59.642,
+              322.444
+            ],
+            "normal": [
+              -0.12446,
+              0.18047,
+              0.975674
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "azimuth_deg": [
+              264.4,
+              92.4
+            ],
+            "root_height_mm": [
+              395.1,
+              439.0
+            ]
+          }
+        },
+        {
+          "id": "s04_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 0.0,
+          "overdirection_deg": 19.109,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              70.145,
+              -26.982,
+              353.851
+            ],
+            "normal": [
+              0.193908,
+              -0.07459,
+              0.97818
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "regions": [
+              "front",
+              "left",
+              "right"
+            ]
+          }
+        },
+        {
+          "id": "s05_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 1.925,
+          "overdirection_deg": 31.962,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              126.488,
+              -35.341,
+              138.664
+            ],
+            "normal": [
+              -0.662289,
+              0.185044,
+              -0.726039
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "azimuth_deg": [
+              104.3,
+              319.6
+            ],
+            "root_height_mm": [
+              420.3,
+              498.8
+            ]
+          }
+        },
+        {
+          "id": "s06_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 74.85,
+          "overdirection_deg": -120.852,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              -122.291,
+              103.986,
+              221.921
+            ],
+            "normal": [
+              0.446494,
+              -0.37966,
+              -0.810248
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "root_height_mm": [
+              389.0,
+              459.6
+            ]
+          }
+        },
+        {
+          "id": "s07_lifted",
+          "type": "cut_lifted",
+          "elevation_deg": 150.535,
+          "overdirection_deg": 72.615,
+          "guide": {
+            "type": "plane",
+            "point_mm": [
+              -57.887,
+              -21.033,
+              -12.18
+            ],
+            "normal": [
+              -0.922024,
+              -0.335016,
+              -0.194001
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "azimuth_deg": [
+              88.2,
+              320.1
+            ],
+            "root_height_mm": [
+              389.0,
+              496.3
+            ]
+          }
+        },
+        {
+          "id": "s08_stationary",
+          "type": "cut_lifted",
+          "guide": {
+            "type": "stationary",
+            "point_mm": [
+              23.158,
+              -34.385,
+              378.764
+            ]
+          },
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "root_height_mm": [
+              389.0,
+              459.6
+            ]
+          }
+        }
+      ]
+    },
+    "has_dry_trim": true,
+    "has_styling": true,
+    "perm": false,
+    "metrics": {
+      "before": {
+        "iou_mean": 0.394,
+        "iou": {
+          "正面": 0.317,
+          "侧面": 0.31,
+          "顶面": 0.555
+        },
+        "width_error_mm": 27.3
+      },
+      "cut_only": {
+        "iou_mean": 0.711,
+        "iou": {
+          "正面": 0.639,
+          "侧面": 0.628,
+          "顶面": 0.867
+        },
+        "width_error_mm": 10.0
+      },
+      "result": {
+        "iou_mean": 0.873,
+        "iou": {
+          "正面": 0.837,
+          "侧面": 0.846,
+          "顶面": 0.937
+        },
+        "width_error_mm": 4.0
+      },
+      "ceiling": {
+        "iou_mean": 0.904,
+        "iou": {
+          "正面": 0.848,
+          "侧面": 0.875,
+          "顶面": 0.989
+        },
+        "width_error_mm": 2.9
+      }
+    },
+    "target_length_mm": {
+      "p10": 33.59693408641046,
+      "p50": 65.21586166986054,
+      "p90": 144.97511572794178
+    },
+    "agent": null
+  },
+  "demo": {
+    "key": "ktq_long_to_ytz",
+    "order": 1,
+    "title": "长发剪短：ktq 长发 → ytz 的发型",
+    "blurb": "规划器从一头长发反推沙龙剪法，再顺着目标发流吹干定型、干剪修形。",
+    "film_job": "7fd3deda22f05ecca49f92e1acbe42c2"
+  },
+  "track": true
+}

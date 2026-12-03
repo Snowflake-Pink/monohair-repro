@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "big_wavy1",
+  "units": "mm",
+  "coordinate_system": "blender_z_up_centered_v1",
+  "operations": [
+    {"id": "perimeter", "type": "cut_plane", "height_below_nose_mm": 110, "slope": 0.18},
+    {"id": "layers", "type": "cut_lifted", "elevation_deg": 90, "overdirection_deg": 0,
+     "guide": {"type": "plane", "point_mm": [0, 0, 690], "normal": [0, 0, 1]},
+     "selection": {"regions": ["back", "left", "right"]}},
+    {"id": "fringe", "type": "cut_length", "length_mm": 100,
+     "selection": {"regions": ["front"], "root_height_mm": [380, 450]}}
+  ]
+}

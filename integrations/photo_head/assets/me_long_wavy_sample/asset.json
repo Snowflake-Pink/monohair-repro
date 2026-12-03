@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "me_long_wavy_sample",
+  "input_units": "m",
+  "input_coordinate_system": "monohair_y_up",
+  "point_order": "root_to_tip",
+  "working_coordinate_system": "blender_z_up_centered_v1",
+  "hair_path": "assets/me_long_wavy_sample/full_big_wavy1.hair",
+  "bust_path": "outputs/me_anatomical_head/head.obj",
+  "scalp_path": "outputs/me_anatomical_head/scalp.obj",
+  "bust_texture_path": "outputs/me_anatomical_head/head_texture.png",
+  "head_adapter": {
+    "head_to_hair": [
+      [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "hair_kind": "reconstructed",
+    "source_provenance": {
+      "method": "MonoHair anatomical head prior + scan face + wide-band biharmonic fairing",
+      "source": "me_video_scan/head.obj",
+      "template": "assets/head_template.obj",
+      "scalp": "estimated, not measured bare scalp",
+      "face": "original scan triangles and UV; protected feature positions unchanged",
+      "transition_band_m": 0.022,
+      "texture_band_m": 0.024,
+      "scale": "inherited assumed scale, NOT measured",
+      "hair_integration": "big_wavy1 sample wig transplanted; see fitting_report",
+      "vertices": 26646,
+      "triangles": 50374,
+      "fixed_scan_vertices": 6618,
+      "moved_scan_vertices": 2750,
+      "max_transition_displacement_m": 0.013249676183348253,
+      "template_anchor_rmse_m": 0.007625649132000687,
+      "open_neck_radial_fallbacks": 32,
+      "growth_vertices": 14904,
+      "growth_triangles": 29196,
+      "watertight": true,
+      "winding_consistent": true,
+      "skin_color_reference_rgb": [
+        217.7614275000002,
+        205.3931971191051,
+        195.3791262819886
+      ],
+      "verification_file": "validation.json",
+      "hair_contact_check": "hair_contact_check.json",
+      "browser_checked_modes": [
+        "photo-textured head",
+        "white clay head",
+        "labelled procedural stubble"
+      ],
+      "delivery_status": "integration candidate; team hair asset required for final combined acceptance"
+    },
+    "real_hair_contact_verified": false,
+    "root_to_head_vertex_distance_mm": {
+      "median": 1.1718678365536195,
+      "p95": 2.766381527988351
+    },
+    "sources": {
+      "head": {
+        "path": "outputs/me_anatomical_head/head.obj",
+        "sha256": "6a0da7d6eb82da9bbdbdfc1f50b7ce0b4000ab5561ec1ebc789000c72b00f540"
+      },
+      "scalp": {
+        "path": "outputs/me_anatomical_head/scalp.obj",
+        "sha256": "433e0b39442564137cf135904ed5a22261cacd4012d1120648aca075901a6689"
+      },
+      "texture": {
+        "path": "outputs/me_anatomical_head/head_texture.png",
+        "sha256": "df4b0b5217acfd4a570d1fc3bbdf538171b425b837aee76ace27f462d2bb9aff"
+      },
+      "hair": {
+        "path": "outputs/me_long_wavy/long_wavy_fitted.hair",
+        "sha256": "8478d935bf7ffe693624b79691259c910656f457af094541705bac34fd86ffdf"
+      },
+      "manifest": {
+        "path": "outputs/me_anatomical_head/manifest.json",
+        "sha256": "bb4a2bb276f2c89da0f3d5b6b259d252744f5799851d912b3e1618046941765f"
+      }
+    },
+    "sample_wig_transplant": true,
+    "personal_hair_reconstruction": false,
+    "fitting_report": "outputs/me_long_wavy/validation.json",
+    "source_hair": {
+      "url": "https://huggingface.co/PincoLi/monohair-repro",
+      "case": "big_wavy1",
+      "license": "CC BY-NC 4.0",
+      "sha256": "8eb42eeaafaeb53a4c2e8448a1aa6eeb96b7582de6a5a79a769c5814666b1e23",
+      "attribution": "PincoLi/monohair-repro, MonoHair big_wavy1 reconstruction"
+    },
+    "source_hairstyle": "big_wavy1",
+    "source_hair_sha256": "8eb42eeaafaeb53a4c2e8448a1aa6eeb96b7582de6a5a79a769c5814666b1e23",
+    "full_hairstyle_transfer": {
+      "total_strands": 173205,
+      "retained_strands": 145304,
+      "added_strands": 27901,
+      "total_points": 14366757,
+      "retained_points_unchanged": true,
+      "source_neighbor_gap_mm": {
+        "median": 1.1353877782821655,
+        "p95": 15.014328002929688,
+        "max": 82.6983871459961
+      },
+      "affine": [
+        [
+          1.063209212317364,
+          0.12007748956340565,
+          0.16900943102484617
+        ],
+        [
+          -0.09099648567841234,
+          1.0659279941037527,
+          -0.17624072320150325
+        ],
+        [
+          -0.17010477724710338,
+          0.18828083300017967,
+          1.032371001932508
+        ],
+        [
+          0.16500695027127105,
+          -1.8109921498041868,
+          0.32460801013112556
+        ]
+      ],
+      "method": "exact existing fitted curves plus spatially interpolated deformation of omitted source fragments",
+      "contact_limitations": "original fitted roots preserved; newly included fragments are not new scalp roots; no physical collision proof",
+      "asset_id": "me_long_wavy_sample",
+      "hair_path": "assets/me_long_wavy_sample/full_big_wavy1.hair",
+      "hair_sha256": "d1387ba311e5ea9fa7ee81acc56e8dbcb70bd9087def4bbcfc12610896a84e0c",
+      "head_inputs_unchanged": true,
+      "protected_head_hashes": {
+        "bust_path": "6a0da7d6eb82da9bbdbdfc1f50b7ce0b4000ab5561ec1ebc789000c72b00f540",
+        "scalp_path": "433e0b39442564137cf135904ed5a22261cacd4012d1120648aca075901a6689",
+        "bust_texture_path": "df4b0b5217acfd4a570d1fc3bbdf538171b425b837aee76ace27f462d2bb9aff"
+      },
+      "previous_hair_path": "outputs/me_long_wavy/long_wavy_fitted.hair"
+    }
+  },
+  "base_color_hex": "#34251f",
+  "description": "本人头部 + big_wavy1 长卷发假发样例移植，非本人头发重建",
+  "preview_strands": "all",
+  "preview_points_per_strand": 64
+}

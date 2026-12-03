@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "reference": "Estimated nose vertex; lengths are millimetres below it, not measured chin landmarks.",
+  "profiles": [
+    {"id": "bob_85", "label": "标准水平齐剪", "parameters": {"cut_below_nose_mm": 85, "cut_slope": 0, "min_keep_length_mm": 20}},
+    {"id": "bob_soft_12", "label": "柔化发尾齐剪（12 mm）", "template": "bob_soft", "parameters": {"cut_below_nose_mm": 85, "cut_slope": 0, "min_keep_length_mm": 20, "softness_mm": 12, "seed": 7}},
+    {"id": "bob_110", "label": "较长水平齐剪", "parameters": {"cut_below_nose_mm": 110, "cut_slope": 0, "min_keep_length_mm": 20}},
+    {"id": "protected_200", "label": "保护长度冲突演示", "parameters": {"cut_below_nose_mm": 0, "cut_slope": 0, "min_keep_length_mm": 200}}
+  ]
+}

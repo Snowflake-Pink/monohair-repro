@@ -1,0 +1,141 @@
+{
+  "id": "fb8cb242a7525f61859b4df33ef94789",
+  "kind": "plan",
+  "status": "completed",
+  "progress": 1.0,
+  "message": "示例：预先算好的结果",
+  "log": [],
+  "created_at": "2026-11-30T05:40:56",
+  "planner": "agent",
+  "asset_id": "ytz_head",
+  "target_id": "ktq_head",
+  "perm": false,
+  "result_dir": ".",
+  "render_from": "runs/restyle/ytz_to_ktq_agent_haiku",
+  "summary": {
+    "title": "剪发 + 吹干定型：换成 ktq 的发型",
+    "steps": [
+      {
+        "id": "c01",
+        "type": "cut_length",
+        "title": "统一长度 · 前区",
+        "phase": "修层次",
+        "purpose": "把还长于 176 mm 的头发统一剪到这个长度，收掉剩下的长发。",
+        "mean_removed_mm": 15.808415278901693,
+        "editable": true
+      },
+      {
+        "id": "styling",
+        "type": "styling",
+        "title": "吹干定型",
+        "phase": "定型",
+        "editable": false,
+        "purpose": "剪不能改变头发的走向，走向靠吹干定型：顺着目标发型的发流，从脸前开始绕头一周，每一区边梳边吹，从发根顺到发尾。"
+      },
+      {
+        "id": "trim_1",
+        "type": "cut_length",
+        "title": "干剪修形",
+        "phase": "修形",
+        "purpose": "定型以后拿结果对照目标的三维轮廓：哪一缕伸出了目标的范围，就从那里剪掉。要剪掉的部分先用红色标出。",
+        "mean_removed_mm": null,
+        "editable": false
+      }
+    ],
+    "editable_plan": {
+      "schema_version": "1.0",
+      "asset_id": "ytz_head",
+      "units": "mm",
+      "coordinate_system": "blender_z_up_centered_v1",
+      "operations": [
+        {
+          "type": "cut_length",
+          "length_mm": 176.081,
+          "min_keep_length_mm": 20.0,
+          "selection": {
+            "regions": [
+              "front"
+            ]
+          },
+          "id": "c01"
+        }
+      ]
+    },
+    "has_dry_trim": true,
+    "has_styling": true,
+    "perm": false,
+    "metrics": {
+      "before": {
+        "iou_mean": 0.814,
+        "iou": {
+          "正面": 0.815,
+          "侧面": 0.797,
+          "顶面": 0.829
+        },
+        "width_error_mm": 6.1
+      },
+      "cut_only": {
+        "iou_mean": 0.813,
+        "iou": {
+          "正面": 0.816,
+          "侧面": 0.793,
+          "顶面": 0.83
+        },
+        "width_error_mm": 5.9
+      },
+      "result": {
+        "iou_mean": 0.924,
+        "iou": {
+          "正面": 0.929,
+          "侧面": 0.92,
+          "顶面": 0.922
+        },
+        "width_error_mm": 1.7
+      },
+      "ceiling": {
+        "iou_mean": 0.977,
+        "iou": {
+          "正面": 0.975,
+          "侧面": 0.97,
+          "顶面": 0.988
+        },
+        "width_error_mm": 0.8
+      }
+    },
+    "target_length_mm": {
+      "p10": 31.412775855849805,
+      "p50": 63.050544616276476,
+      "p90": 131.45537480304301
+    },
+    "agent": {
+      "model": "claude-code:haiku",
+      "summary": "方案：不烫发，顺目标发流吹干定型；剪发一刀（前区等长修剪，每根保留 176 mm），随后干剪修形一次（留 0 余量，剪掉伸出目标体积的部分）。\n\n结果（快速评估，4 万根发丝；定稿为全量评估）：\n- 三视图 IoU：正面 0.931、侧面 0.923、顶面 0.928，均值 0.928（剪前 0.816）。\n- 顶高 268.8 mm，目标 268.9 mm。\n- 宽度误差总计 1.7 mm；左、左后方向偏窄约 4–5 mm，左前偏宽约 1.8 mm。\n- 发尾高度：左、左后、左前、前基本与目标持平（误差 2 mm 以内）；后方低 7.5 mm；右后、右、右前偏长约 11–14 mm，干剪没有改变这几处的值。\n- 各区长度与参考长度一致（刘海 39、顶 48、左 7、右 13、后 28 mm），剩余超长比例为 0。\n\n局限：\n- 右侧发尾仍比目标低约 13 mm。右侧原发长正好等于参考长度，剪发只能缩短、不能加长，干剪也没有改变这里的数值，说明这是发量或长度不足的问题，本方案无法通过剪烫修正。\n- 本方案只有静态几何和外观模型，没有物理仿真；定型效果是几何上的顺流模拟，不代表真实吹干后的发丝运动。\n- 快速评估的 IoU 通常比全量评估低 0.01–0.02，最终数值以 finalize 写出的全量结果为准。\n- 未使用烫发（目标为直发）。",
+      "tool_calls": 14
+    }
+  },
+  "demo": {
+    "key": "ytz_to_ktq_agent_haiku",
+    "order": 3,
+    "title": "Agent 规划：ytz → ktq 的发型",
+    "blurb": "Claude Code（haiku）逐步调用规划工具，自己决定剪哪里、要不要烫、何时定稿。",
+    "film_job": "cf5795f6b1555f7a81a0d576342bee3f"
+  },
+  "model": "haiku",
+  "agent_run": {
+    "num_turns": 15,
+    "cost_usd": 0.00868025,
+    "wall_seconds": 75.4,
+    "tool_uses": {
+      "inspect": 2,
+      "set_perm": 2,
+      "set_styling": 2,
+      "undo": 2,
+      "suggest_cut": 1,
+      "add_cut": 1,
+      "evaluate": 2,
+      "add_trim": 1,
+      "finalize": 1
+    }
+  },
+  "track": true
+}

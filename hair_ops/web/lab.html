@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="在三维里回放每一步剪发、定型和修形，对照目标发型。">
+  <title>HAIR LAB · 步骤演示</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">HAIR LAB <span>/</span></a>
+  <nav class="modes" aria-label="功能">
+    <a href="#/" data-mode="preview">预览</a>
+    <a href="#/restyle" data-mode="restyle">换发型</a>
+    <a href="workbench.html" data-mode="design">自己设计 <span aria-hidden="true">↗</span></a>
+  </nav>
+  <details class="more">
+    <summary aria-label="更多">⋯</summary>
+    <div class="more-menu">
+      <a href="#/history">以前的结果</a>
+      <a href="workbench.html">工作台（编辑器、重建）</a>
+      <a href="/">首页</a>
+    </div>
+  </details>
+</header>
+
+<main>
+  <!-- 预览：首页 -->
+  <section id="view-preview" class="view" hidden>
+    <div class="lead lead-row">
+      <div>
+        <h1>发型改造过程三维演示</h1>
+        <p>基于三维发丝重建，按步骤回放从当前发型到目标发型的分区、修剪、定型与修形过程。每一步均可在三维中旋转、缩放查看，并可与目标发型的轮廓进行对照。</p>
+      </div>
+      <div id="layout-switch" class="switch" role="group" aria-label="排列方式" hidden>
+        <button type="button" data-layout="carousel" aria-pressed="true"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="3" width="7" height="10" rx="1.5"/><path d="M1.75 5.5v5M14.25 5.5v5"/></svg>轮播</button>
+        <button type="button" data-layout="grid" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>平铺</button>
+      </div>
+    </div>
+    <div id="carousel" class="carousel" role="region" aria-roledescription="轮播" aria-label="已完成的结果" hidden>
+      <div class="deck-viewport"><div id="deck" class="deck"></div></div>
+      <button id="deck-prev" class="deck-nav prev" type="button" aria-label="上一个"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button id="deck-next" class="deck-nav next" type="button" aria-label="下一个"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+      <div id="deck-dots" class="deck-dots" role="group" aria-label="选择结果"></div>
+      <div id="focus-info" class="focus-info" aria-live="polite"></div>
+    </div>
+    <ul id="gallery" class="gallery" hidden></ul>
+    <p id="gallery-empty" class="note" hidden>这台机器上还没有可以预览的结果。到「换发型」里选一个目标，生成之后会出现在这里。</p>
+  </section>
+
+  <!-- 3D 步骤演示 -->
+  <section id="view-player" class="view" hidden>
+    <div class="player">
+      <div class="stage" id="stage">
+        <canvas id="canvas" aria-label="三维步骤演示，拖动旋转，滚轮缩放"></canvas>
+        <div id="labels" class="labels" aria-hidden="true"></div>
+        <div id="caption" class="caption" aria-live="polite"></div>
+        <div id="loading" class="loading" hidden><span id="loading-text">读取演示数据</span><progress id="loading-bar" max="1" value="0"></progress></div>
+        <div class="transport">
+          <button id="play" class="icon" aria-label="播放">▶</button>
+          <span id="clock" class="clock">0:00 / 0:00</span>
+          <div class="scrub"><div id="ticks" class="ticks"></div><input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="时间"></div>
+          <select id="rate" aria-label="速度"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+          <button id="follow" class="chip" aria-pressed="true" title="镜头跟着步骤走；拖动画面后改为自由视角">跟随镜头</button>
+          <div class="segmented" role="group" aria-label="显示">
+            <button data-show="play" aria-pressed="true">过程</button><button data-show="before">剪前</button><button data-show="after">剪后</button><button data-show="target" id="show-target">目标</button>
+          </div>
+        </div>
+      </div>
+      <aside class="rail">
+        <a class="back" href="#/">← 返回</a>
+        <h2 id="track-title"></h2>
+        <p id="track-meta" class="meta"></p>
+        <ol id="beats" class="beats"></ol>
+        <section id="iou" class="iou" hidden>
+          <div class="iou-head"><h3>和目标的轮廓重合</h3><div id="iou-stages" class="segmented small" role="group" aria-label="阶段"></div></div>
+          <div id="iou-views" class="iou-views"></div>
+          <ul class="legend"><li><i class="sw target"></i>仅目标</li><li><i class="sw prediction"></i>仅预测</li><li><i class="sw overlap"></i>重合</li></ul>
+        </section>
+        <details id="agent-note" class="agent" hidden><summary>Agent 的说明</summary><p id="agent-text"></p></details>
+        <div class="actions">
+          <a id="to-editor" class="button" hidden>载入编辑器修改</a>
+          <a id="to-video" class="button quiet" target="_blank" rel="noopener" hidden>视频演示</a>
+          <a id="to-plan" class="button quiet" download hidden>下载方案</a>
+        </div>
+        <p id="rail-note" class="note"></p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 换发型 -->
+  <section id="view-restyle" class="view" hidden>
+    <div class="lead">
+      <h1>换成另一个发型。</h1>
+      <p>选现在的头发和想要的发型，自动反推剪发、定型和修形的步骤，生成后直接在三维里看。</p>
+    </div>
+    <form id="restyle-form" class="card form">
+      <label>现在的头发<select id="source" required></select></label>
+      <span class="arrow" aria-hidden="true">→</span>
+      <label>想要的发型<select id="target" required></select></label>
+      <button id="go" class="primary" type="submit">生成步骤</button>
+      <details class="advanced">
+        <summary>高级</summary>
+        <div class="advanced-grid">
+          <fieldset><legend>规划方式</legend>
+            <label><input type="radio" name="planner" value="solver" checked> 规划器（几何求解，几分钟）</label>
+            <label><input type="radio" name="planner" value="agent" id="planner-agent"> Agent（Claude Code 逐步决定）</label>
+          </fieldset>
+          <label class="check"><input id="perm" type="checkbox"> 目标是卷发，允许烫发</label>
+          <label id="model-field" hidden>Agent 模型<select id="model"></select></label>
+          <label id="budget-field" hidden>预算上限（美元）<input id="budget" type="number" min="0.5" max="20" step="0.5" value="3"></label>
+          <label id="request-field" class="wide" hidden>给 Agent 的说明（可选）<textarea id="request" maxlength="300" rows="2" placeholder="例如：刘海留到眉毛，后面收短"></textarea></label>
+        </div>
+        <p id="caps-note" class="note"></p>
+      </details>
+    </form>
+    <div id="job" class="card job" hidden>
+      <div class="job-head"><span id="job-label"></span><button id="job-cancel" class="chip">取消</button></div>
+      <progress id="job-bar" max="1" value="0"></progress>
+      <p id="job-message" role="status"></p>
+      <details><summary>运行日志</summary><pre id="job-log"></pre></details>
+    </div>
+  </section>
+
+  <!-- 以前的结果 -->
+  <section id="view-history" class="view" hidden>
+    <div class="lead"><h1>以前的结果</h1><p>在这台机器上生成过的规划和演示。</p></div>
+    <ul id="history" class="history"></ul>
+  </section>
+
+  <p id="error" class="error" role="alert" hidden></p>
+</main>
+<script type="module" src="lab.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "date": "2026-10-24",
+  "source": "fresh directory, no original runs copied",
+  "regional": {
+    "preset": "regional_c02",
+    "cut_strands": 24458,
+    "excluded_region_strands": 107804,
+    "timeline_frame": 132,
+    "displayed_cut_at_frame": 299,
+    "displayed_cut_total": 842
+  },
+  "short_curly": {
+    "cut_strands": "1,589",
+    "error_visible": false,
+    "preset": "short_curly_bob",
+    "presets": [
+      "原始短卷发",
+      "短卷发 · 齐剪结果",
+      "短卷发 · 保护长度测试"
+    ],
+    "summaries": [
+      "还没剪过的短卷发，用来对照原来的长度和卷曲。",
+      "只修齐少量较长的发尾，大多数短卷发保持原样。",
+      "优先保留长度，不够长的发丝先不剪，整体变化较小。"
+    ],
+    "title": "短卷发 · 齐剪结果"
+  },
+  "browser_errors": []
+}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#171a1d">
+  <meta name="description" content="旋转查看真实三维头发，比较剪发方案，自由调整剪线并回放分区剪发过程。">
+  <title>MonoHair · 交互剪发实验室</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+  <header class="app-header">
+    <a class="brand" href="/" aria-label="MonoHair 首页"><span class="brand-mark">m<span>h</span></span><strong>MONOHAIR</strong><span class="brand-divider"></span><span class="brand-caption">交互剪发实验室</span></a>
+    <div class="header-end"><span class="local-status"><i></i>本地几何计算</span><button id="help-button" class="quiet-button">操作指南</button><span class="version">MVP / 01</span></div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar library-panel" aria-label="资产与剪发方案">
+      <div class="panel-title"><h1>你的剪发工作台</h1><p>从同一顶头发，观察每一步变化。</p></div>
+      <label class="field-label" for="asset-select">头发资产</label>
+      <select id="asset-select"><option value="big_wavy1">长卷发 · big_wavy1</option><option value="short_curly1">短卷发 · short_curly1</option></select>
+      <label class="field-label reference-field-label" for="reference-select">左侧对比参照</label>
+      <select id="reference-select"><option value="original">原始头发</option></select>
+      <div class="panel-tabs" role="tablist" aria-label="操作类型"><button id="library-tab" role="tab" aria-selected="true" aria-controls="library-content">方案库</button><button id="custom-tab" role="tab" aria-selected="false" aria-controls="custom-content">自由剪发</button></div>
+
+      <section id="library-content" role="tabpanel" aria-labelledby="library-tab">
+        <div class="section-caption"><span>已有实验</span><span id="preset-count"></span></div>
+        <div id="preset-list" class="preset-list"><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div></div>
+        <div class="library-note"><span class="note-line"></span><p>两边视角同步。左侧可选择任意已有结果作参照，右侧可回放当前方案的修剪过程。</p></div>
+      </section>
+
+      <section id="custom-content" role="tabpanel" aria-labelledby="custom-tab" hidden>
+        <form id="cut-form">
+          <label class="field-label" for="operation-select">剪发方式</label>
+          <select id="operation-select"><option value="cut_soft">柔和发尾</option><option value="cut_plane">平面齐剪</option></select>
+          <fieldset class="region-field"><legend>操作区域</legend><div class="region-options" id="region-options"><button type="button" data-region="all" aria-pressed="false">全头</button><button type="button" data-region="front" aria-pressed="false">前区</button><button type="button" data-region="back" aria-pressed="true">后区</button><button type="button" data-region="left" aria-pressed="false">左区</button><button type="button" data-region="right" aria-pressed="false">右区</button></div></fieldset>
+          <div class="parameter-field"><label for="height-range">鼻尖下方基准距离 <span><output id="height-value">105</output> mm</span></label><input id="height-range" type="range" min="0" max="300" step="1" value="105"><div class="range-ends"><span>剪得更短</span><span>保留更长</span></div></div>
+          <div class="parameter-field"><label for="slope-range">前后剪线斜率 <output id="slope-value">+0.18</output></label><input id="slope-range" type="range" min="-1" max="1" step="0.01" value="0.18"><div class="range-ends"><span>前高后低</span><span>前低后高</span></div></div>
+          <div class="parameter-field"><label for="keep-range">每根最短保留 <span><output id="keep-value">30</output> mm</span></label><input id="keep-range" type="range" min="1" max="200" step="1" value="30"></div>
+          <div class="parameter-field" id="softness-field"><label for="softness-range">发尾长短变化 <span>± <output id="softness-value">10</output> mm</span></label><input id="softness-range" type="range" min="0" max="20" step="1" value="10"></div>
+          <label class="seed-field" for="seed-input">随机种子<input id="seed-input" type="number" value="23" min="0" max="2147483647" step="1" required></label>
+          <p class="parameter-note">移动滑块预览参考剪线。点击应用后，会从原始头发重新剪发并检查完整结果。</p>
+          <button type="submit" id="apply-button" class="primary-button action-button">应用剪发并检查</button>
+          <button type="button" id="simulate-button" class="secondary-button action-button">运行模拟 Agent 流程</button>
+          <p class="parameter-note compact">模拟流程会先保守试剪，再读反馈调整。需求和步骤由脚本安排，本 Demo 未接入 Astra。</p>
+        </form>
+      </section>
+    </aside>
+
+    <section class="center-panel" aria-label="交互三维对比">
+      <div class="viewport-toolbar"><div class="segmented" id="compare-modes" aria-label="对比方式"><button data-mode="split" aria-pressed="true">并排对比</button><button data-mode="overlay" aria-pressed="false">重叠对比</button><button data-mode="single" aria-pressed="false">单侧查看</button></div><div class="toolbar-actions"><button id="reset-button" class="quiet-button" title="恢复初始视角">重置视角</button><button id="screenshot-button" class="quiet-button" title="保存当前三维画面为 PNG">截图</button></div></div>
+      <div class="scene-wrapper" id="scene-wrapper">
+        <div id="viewer" aria-label="三维头发，拖动旋转，滚轮缩放，右键拖动平移"></div>
+        <div class="view-labels" id="view-labels"><span id="before-label">剪前 <small>原始参考</small></span><span id="after-label">剪后 <small>后区柔和修剪</small></span></div>
+        <div class="view-divider" id="view-divider"></div>
+        <div class="scene-corner"><span class="scene-axis">Z ↑</span><span>拖动旋转 · 滚轮缩放 · 右键平移</span></div>
+        <div class="color-legend" id="color-legend" hidden><span><i class="orange-dot"></i>待剪区域</span><span><i class="cyan-dot"></i>保留区域</span></div>
+        <div class="scene-empty" id="scene-empty"><span class="empty-mark">mh</span><h2>准备真实三维发丝</h2><p>首次打开需要读取并核验模型，之后切换会使用本地缓存。</p></div>
+        <div class="job-indicator" id="job-indicator" hidden aria-live="polite"><div><span class="spinner"></span><strong id="job-message">正在准备数据</strong><span id="job-percent"></span></div><progress id="job-progress" max="100"></progress></div>
+        <div class="error-panel" id="error-panel" hidden role="alert"><strong>操作未完成</strong><p id="error-message"></p><button id="retry-button" class="secondary-button">重新加载当前方案</button></div>
+      </div>
+      <div class="timeline-panel">
+        <div class="timeline-heading"><div><span id="stage-label" class="stage-label">最终造型</span><span class="timeline-description" id="timeline-description">拖动时间线，查看修剪过程</span></div><span class="time-display"><span id="time-seconds">12.00</span><small> / 12.00 s</small></span></div>
+        <div class="timeline-controls"><button id="start-button" class="transport-button" title="回到剪前" aria-label="回到剪前">起点</button><button id="play-button" class="play-button" aria-label="播放剪发过程" aria-pressed="false">播放</button><div class="scrubber"><label class="sr-only" for="timeline-range">剪发过程时间线</label><input id="timeline-range" type="range" min="1" max="288" value="288" step="1"><div class="timeline-milestones"><button data-frame="1">原始</button><button data-frame="40">分区 / 剪线</button><button data-frame="132">逐步修剪</button><button data-frame="288">完成</button></div></div><button id="end-button" class="transport-button" title="查看最终结果" aria-label="查看最终结果">终点</button><label class="sr-only" for="speed-select">播放速度</label><select id="speed-select" class="speed-select"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+        <div class="timeline-footnote"><span id="sample-note">真实曲线 · 固定抽样显示</span><span id="fps-note"></span></div>
+      </div>
+    </section>
+
+    <aside class="sidebar inspector" aria-label="结果与场景设置">
+      <div class="inspector-heading"><h2>当前结果</h2><span id="result-badge" class="status-badge">准备中</span></div><h3 id="result-title">后区柔和修剪</h3><p id="result-description" class="result-description">保留前区和左右，观察后区发尾变化。</p>
+      <div class="metrics-grid"><div><span>实际剪短</span><strong id="metric-cut">–</strong><small>根发丝</small></div><div><span id="metric-kept-label">区外保留</span><strong id="metric-kept">–</strong><small>根发丝</small></div><div><span>发根最大位移</span><strong id="metric-roots">–</strong><small>mm</small></div><div><span>可达目标覆盖</span><strong id="metric-coverage">–</strong><small id="coverage-caption">完整数据验收</small></div></div>
+      <details class="workflow-details" id="workflow-details"><summary>模拟流程与候选对比 <span>↗</span></summary><div id="workflow-content"><p>选择模拟 Agent 方案，查看保守试剪和反馈调整。</p></div></details>
+      <div class="inspector-section"><h3>观察视角</h3><div class="camera-options" id="camera-options"><button data-view="threeQuarter" aria-pressed="true">斜侧</button><button data-view="front" aria-pressed="false">正面</button><button data-view="back" aria-pressed="false">背面</button><button data-view="left" aria-pressed="false">左侧</button><button data-view="right" aria-pressed="false">右侧</button><button data-view="top" aria-pressed="false">俯视</button></div></div>
+      <div class="inspector-section"><h3>场景显示</h3><label class="toggle-row" for="highlight-toggle">标记待剪 / 保留区域<input type="checkbox" id="highlight-toggle" checked></label><label class="toggle-row" for="zones-toggle">查看完整四区划分<input type="checkbox" id="zones-toggle"></label><label class="toggle-row" for="bust-toggle">显示配套头模<input type="checkbox" id="bust-toggle" checked></label><label class="toggle-row" for="clippings-toggle">显示落下的发尾<input type="checkbox" id="clippings-toggle" checked></label><label class="toggle-row" for="guide-toggle">显示参考剪线<input type="checkbox" id="guide-toggle" checked></label><label class="toggle-row" for="rotate-toggle">自动旋转<input type="checkbox" id="rotate-toggle"></label><div class="density-row"><label for="density-select">发丝显示数量</label><select id="density-select"><option value="1000">1,000</option><option value="3000">3,000</option><option value="6000" selected>6,000</option></select></div><label class="color-row" for="hair-color">观察发色<input id="hair-color" type="color" value="#76503b"></label></div>
+      <div class="inspector-section export-section"><h3>保存与导出</h3><div id="download-links" class="download-links"><span class="muted">加载方案后可下载</span></div><button id="blender-button" class="secondary-button action-button">导出 Blender 轻量场景</button><button id="metrics-button" class="quiet-button full-width">查看完整验收指标</button></div>
+      <p class="inspector-note">分区按原始发束的空间位置划分。发尾下落为动画示意，未加入碰撞与物理回弹。</p>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="help-dialog"><div class="dialog-header"><h2>从观察到自己动手</h2><button data-close-dialog class="quiet-button">关闭</button></div><ol class="help-steps"><li><strong>先比较已有方案</strong><p>在方案库切换原始、平切、柔和发尾、模拟 Agent 和分区剪发。并排视角会同步旋转，重叠模式用浅色原始轮廓作参照。</p></li><li><strong>拖动时间线看剪发</strong><p>播放、暂停或逐帧拖动。先显示原始长发，再显示待剪区和参考线，随后截断并落下发尾，最后展示实际剪后结果。</p></li><li><strong>自由设置自己的剪法</strong><p>切到自由剪发，选择区域，设置距离、斜率和发尾变化。距离越小，剪线通常越高。点击应用后才会重新计算实际头发；每次均从原始资产开始。</p></li><li><strong>读反馈、保留结果</strong><p>模拟流程会保留两次候选，可点击比较。指标针对完整资产，三维视图只抽样显示。可下载原生头发、方案、指标，或导出 Blender 场景。</p></li></ol><div class="help-shortcuts"><span>拖动：旋转</span><span>滚轮：缩放</span><span>右键拖动：平移</span><span>空格：播放 / 暂停</span></div><p class="dialog-note">左右为工作坐标 / 前视图方向，并非人物解剖学左右。基准高度参照估计鼻尖，非真实理发长度预测。本地 Demo 使用现有几何工具，未调用 Astra。</p></dialog>
+  <dialog id="metrics-dialog"><div class="dialog-header"><h2>完整结果与验收指标</h2><button data-close-dialog class="quiet-button">关闭</button></div><p class="dialog-note">以下指标来自完整发丝文件的独立检查；当前画面为固定抽样。目标覆盖率只统计可达目标的发丝。</p><pre id="metrics-json"></pre></dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
