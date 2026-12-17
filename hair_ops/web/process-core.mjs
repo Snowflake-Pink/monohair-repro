@@ -72,6 +72,7 @@ function groupTracks(tracks,maximum) {
 export function buildProcess(descriptor,arrays,plan,manifest={}) {
   if(descriptor.stages.length!==plan.operations.length+1)throw new Error('过程预览的操作步骤与方案不一致');
   const ids=arrays.strand_ids,count=ids.length;
+  const pointLimit=descriptor.preview_points_per_strand??180;
   const roots=[];
   const first=descriptor.stages[0],initial=arrays[first.current],firstOff=arrays[first.offsets];
   for(let i=0;i<count;i++)roots.push(point(initial,firstOff[i]));
@@ -84,7 +85,7 @@ export function buildProcess(descriptor,arrays,plan,manifest={}) {
     for(let i=0;i<count;i++) {
       const beforeRaw=arrays[from.rest].subarray(fo[i]*3,fo[i+1]*3),afterRaw=arrays[to.rest].subarray(toff[i]*3,toff[i+1]*3);
       const beforeS=arc(beforeRaw),afterS=arc(afterRaw),length=beforeS.at(-1)||0,kept=afterS.at(-1)||0;
-      const n=Math.max(2,Math.min(180,Math.ceil(length/.0025)+1));
+      const n=Math.max(2,Math.min(180,pointLimit,Math.ceil(length/.0025)+1));
       const before=resample(beforeRaw,n),after=resample(afterRaw,n);
       let displacement=0;for(let j=0;j<before.length;j++)displacement=Math.max(displacement,Math.abs(before[j]-after[j]));
       const beforeColor=Array.from(fromColors.subarray(i*3,i*3+3)),afterColor=Array.from(toColors.subarray(i*3,i*3+3));

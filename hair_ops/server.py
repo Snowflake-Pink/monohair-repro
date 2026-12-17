@@ -24,6 +24,7 @@ from .restyle_jobs import RestyleJobs
 from . import restyle_http
 
 WEB = Path(__file__).with_name("web")
+WORKBENCH_PREVIEW = {"preview_strands": 12000, "point_limit": 32}
 
 
 class Backend:
@@ -181,7 +182,8 @@ class Backend:
                 with self.lock: self.jobs[job_id].update(value)
             update({"status": "running"})
             try:
-                preview = build_source_preview(asset_config, self.output / ("_source_" + job_id), root=self.root)
+                preview = build_source_preview(asset_config, self.output / ("_source_" + job_id),
+                                               root=self.root, **WORKBENCH_PREVIEW)
                 if self.source_fingerprint(asset_config) != fingerprint:
                     raise ValueError("读取期间原始模型发生变化，请重新打开原始模型。")
                 if io.read_json(self.output / preview["id"] / "preview.json").get("asset_id") != asset_id:
@@ -214,7 +216,8 @@ class Backend:
             update({"status": "running"})
             try:
                 update({'message': '正在生成本次方案的剪烫过程预览', 'progress': .02})
-                preview = build_process_preview(asset_config, plan, self.output / ('_preview_' + job_id), root=self.root)
+                preview = build_process_preview(asset_config, plan, self.output / ('_preview_' + job_id),
+                                                root=self.root, **WORKBENCH_PREVIEW)
                 if preview_only:
                     update({"status": "completed", "progress": 1., "preview_run_id": preview["id"],
                             "message": "抽样预览已完成；未执行完整资产计算与校验",
@@ -223,7 +226,8 @@ class Backend:
                 update({'preview_run_id': preview['id'], 'message': '过程预览已就绪，完整发丝计算继续进行', 'progress': .12})
                 def full_progress(value):
                     update({**value, 'progress': .12 + .88 * value['progress']})
-                result = apply_plan(asset_config, plan, self.output / job_id, root=self.root, progress=full_progress)
+                result = apply_plan(asset_config, plan, self.output / job_id, root=self.root,
+                                    progress=full_progress, **WORKBENCH_PREVIEW)
                 update({"status": "completed", "progress": 1., "message": "操作及校验完成", "run_id": job_id,
                         "result": {k: result[k] for k in ("total_strands", "changed_length_strands", "operations", "elapsed_seconds")}})
             except Exception as exc:

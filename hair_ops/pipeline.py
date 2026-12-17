@@ -15,14 +15,14 @@ from .geometry import arclength, curvature_fields, edge_lengths as get_edge_leng
 from .model import load_asset
 from .operators import execute
 from .plan import validate_plan
-from .preview import snapshot, export_preview
+from .preview import snapshot, export_preview, preview_ids
 
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, progress=None):
+def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, point_limit=None, progress=None):
     root = Path(root or Path.cwd()).resolve()
     config = Path(asset_config); config = config if config.is_absolute() else root / config
     out = Path(out_dir).resolve()
@@ -52,9 +52,8 @@ def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, 
     began = time.perf_counter()
     try:
         original_lengths = state.lengths()
-        valid = np.array([i for i, q in enumerate(state.current) if len(q) >= 2])
-        ids = np.sort(np.random.default_rng(7).choice(valid, min(len(valid), preview_strands), replace=False))
-        stages = [snapshot(state, ids, "Original")]
+        ids = preview_ids(state, preview_strands)
+        stages = [snapshot(state, ids, "Original", point_limit=point_limit)]
         for index, op in enumerate(plan["operations"]):
             if progress: progress({"stage": op["id"], "progress": index / (len(plan["operations"]) + 2), "message": f"执行操作 {index+1}/{len(plan['operations'])}：{op['type']}"})
             t0 = time.perf_counter()
@@ -66,7 +65,9 @@ def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, 
                       "input_pose": op.get("pose", "current"), **report}
             manifest["operations"].append(record)
             io.save_json(out / "manifest.json", manifest)
-            stages.append(snapshot(state, ids, op["id"]))
+            stage = snapshot(state, ids, op["id"], point_limit=point_limit)
+            stage["affected"] = {key: report[key] for key in ("selected_strands", "changed_strands")}
+            stages.append(stage)
         if progress: progress({"stage": "export", "progress": .78, "message": "导出完整发丝、静止形状和物理交接文件"})
         current, offsets = io.pack(state.current)
         rest, roff = io.pack(state.rest)

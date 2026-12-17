@@ -53,7 +53,8 @@ export function referencePlane(operation,noseZ) {
 }
 export function curveLengths(points,start,end) {
   const result=[0];
-  for(let i=start+1;i<end;i++)result.push(result.at(-1)+Math.hypot(...[0,1,2].map(k=>points[i*3+k]-points[(i-1)*3+k])));
+  for(let i=start*3+3;i<end*3;i+=3)result.push(result.at(-1)+Math.hypot(
+    points[i]-points[i-3],points[i+1]-points[i-2],points[i+2]-points[i-1]));
   return result;
 }
 export function pointAtLength(points,start,lengths,distance) {

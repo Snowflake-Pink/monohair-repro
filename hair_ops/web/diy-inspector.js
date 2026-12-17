@@ -74,8 +74,8 @@ export class DIYInspector {
     const selected=selectedSamples(d,a,operation.selection),indices=[],markers=[],zoneLines=[];
     for(const i of selected) {
       const start=offsets[i],end=offsets[i+1];
-      for(let j=start;j<end-1;j++)indices.push(j,j+1);
-      if(operation.type==='cut_length'||operation.type==='perm') {
+      if(showSelection)for(let j=start;j<end-1;j++)indices.push(j,j+1);
+      if(showGuides&&(operation.type==='cut_length'||operation.type==='perm')) {
         const lengths=curveLengths(points,start,end),length=lengths.at(-1);
         if(operation.type==='cut_length') {
           const wanted=operation.length_mm/1000;
@@ -86,7 +86,8 @@ export class DIYInspector {
         }
       }
     }
-    this.highlight=lines(points,indices,dye?0xffffff:0x91e6c6,.95,dye?colors.array:undefined,this.fibers);this.highlight.visible=showSelection;this.root.add(this.highlight);
+    this.highlight=showSelection?lines(points,indices,dye?0xffffff:0x91e6c6,.95,dye?colors.array:undefined,this.fibers):null;
+    if(this.highlight)this.root.add(this.highlight);
     this.base.material.opacity=dye?.9:showSelection?.25:.8;
     const plane=referencePlane(operation,d.nose_z_m);
     if(plane) {

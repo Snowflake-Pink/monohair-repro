@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "asset_id": "ktq_head",
+  "input_units": "m",
+  "input_coordinate_system": "monohair_y_up",
+  "point_order": "root_to_tip",
+  "working_coordinate_system": "blender_z_up_centered_v1",
+  "hair_path": "assets/ktq_head/hair.hair",
+  "bust_path": "assets/ktq_head/bust.obj",
+  "scalp_path": "assets/ktq_head/scalp.obj",
+  "bust_texture_path": "assets/ktq_head/bust_texture.png",
+  "composition": {
+    "hair_asset": "assets/ktq/asset.json",
+    "head": "heads/latest_20261120/capture3065",
+    "registration": "given",
+    "report": "assets/ktq_head/report.json"
+  }
+}
