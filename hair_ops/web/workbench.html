@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="reconstruction.css">
   <link rel="stylesheet" href="restyle.css">
   <link rel="stylesheet" href="hand-studio.css">
+  <link rel="stylesheet" href="workbench-flow.css">
   <link rel="icon" href="data:,">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -18,18 +19,24 @@
 <header class="lab-header">
   <a class="brand" href="/" aria-label="Hair Lab 首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24C12 24 3 5 17 5M5 27C18 27 9 5 23 5M11 27C24 27 15 5 29 5"/></svg>Hair Lab</a>
   <div class="header-context">手作造型</div>
-  <button id="rebuild-head" class="recon-trigger">重建我的头部</button>
-  <a class="home-return" href="lab.html">步骤演示 <span aria-hidden="true">↗</span></a>
-  <a class="home-return" href="/">返回首页 <span aria-hidden="true">↗</span></a>
+  <div class="studio-header-actions">
+    <div id="hand-history-slot"></div>
+    <button type="button" data-open-dialog="plan-dialog">方案</button>
+    <button type="button" data-open-dialog="results-dialog">历史</button>
+    <details class="studio-menu"><summary>更多</summary><div>
+      <button id="rebuild-head" type="button">重建头部</button>
+      <button type="button" data-open-dialog="planner-dialog">目标规划与演示</button>
+      <a href="lab.html">查看步骤演示</a>
+    </div></details>
+  </div>
 </header>
-<nav class="mobile-workspace-nav" aria-label="工作台导航"><button id="jump-editor">方案与参数</button><button id="jump-viewer">三维模型</button></nav>
 <main class="lab-layout">
   <aside class="panel controls" aria-label="发型方案编辑"><p class="hint">正在准备编辑器…</p></aside>
   <section class="workspace" aria-label="模型与结果">
     <div class="hand-view">
-    <div class="workspace-toolbar">
+    <div class="workspace-toolbar" hidden>
       <div class="toolbar-tabs">
-        <div class="tabs" aria-label="工作台视图"><button id="mode-edit" class="active" aria-pressed="true">编辑发型</button><button id="mode-process" disabled>过程动画</button><button id="mode-compare" disabled>前后对比</button></div>
+        <div class="tabs" aria-label="工作台视图"><button id="mode-edit" class="active" aria-pressed="true">编辑</button><button id="mode-process" disabled>回放</button><button id="mode-compare" disabled>对比</button></div>
         <div class="tabs pose-tabs" id="pose-tabs" hidden><button id="show-rest" class="active">静止形状</button><button id="show-current">当前姿态</button></div>
       </div>
     </div>
@@ -47,11 +54,14 @@
         <div id="display-state" class="display-state" role="status">尚未预览当前方案</div>
         <div class="viewer-footer"><span id="viewer-help">拖动旋转 · 滚轮缩放</span><span id="sample-note"></span></div>
       </div>
-      <div class="view-dock"><span class="view-dock-label">观察角度</span><div class="views"><button data-view="front">正面</button><button data-view="back">背面</button><button data-view="side">侧面</button><button data-view="detail">发丝特写</button><button data-view="reset">重置视角</button></div></div>
+      <div class="view-dock"><label for="view-picker">观察角度</label><select id="view-picker" aria-label="观察角度">
+        <option value="">切换视角</option><option value="front">正面</option><option value="back">背面</option>
+        <option value="side">侧面</option><option value="detail">发丝特写</option><option value="reset">重置视角</option>
+      </select></div>
     </div>
     </div>
     <section id="inspect-controls" class="inspect-controls" aria-label="选择与画笔">
-      <div class="tool-section-heading"><h2>选取发区</h2></div>
+      <div class="tool-section-heading"><h2>本步发区</h2><output id="region-label">整顶</output></div>
 
       <div class="inspect-toolbar">
         <div class="inspect-region-picker" role="group" aria-label="选择区域">
@@ -73,21 +83,29 @@
           </svg>
           <button data-inspect-region="front">前区</button><button data-inspect-region="left">左区</button><button data-inspect-region="all">整顶</button><button data-inspect-region="right">右区</button><button data-inspect-region="back">后区</button>
         </div>
-        <button id="inspect-focus">对准选区</button>
       </div>
-      <details class="local-brush-panel"><summary>画笔与选区管理</summary>
-      <div id="quick-brush-tools" class="quick-brush-tools" role="group" aria-label="选区工具"><button data-brush-tool="region" aria-pressed="true">浏览 / 旋转</button><button data-brush-tool="add">＋ 涂选头发</button><button data-brush-tool="subtract">− 擦除选区</button><button id="dye-shortcut" class="dye-shortcut" title="沿用选区添加染发；已选中染发步骤时打开调色盘">染发调色盘 ↗</button></div>
+      <details class="local-brush-panel"><summary>局部画笔</summary>
+
       <div class="brush-fields">
         <label>鼠标操作<select id="selection-tool" aria-label="选区工具"><option value="region">旋转／点击分区</option><option value="add">画笔添加</option><option value="subtract">画笔减去</option></select></label>
         <label>画笔大小 <output id="brush-size-value">24 px</output><input id="brush-size" aria-label="画笔大小" type="range" min="12" max="100" value="24" step="2"></label>
         <label>发束范围<select id="root-brush-radius" aria-label="局部发束范围"><option value="3">小束 · 3 mm</option><option value="6" selected>中束 · 6 mm</option><option value="10">大束 · 10 mm</option><option value="15">更大 · 15 mm</option></select></label>
       </div><div class="brush-actions"><button id="brush-clear" disabled>清空局部选区</button><button id="brush-region" disabled>返回区域选择</button></div><p class="hint">画笔模式：左键涂选，右键旋转，滚轮缩放。每笔可撤销，Esc 取消本笔；局部发束仍受区域限制。</p></details>
       <p id="local-selection-status" role="status"></p><p id="brush-feedback" role="status"></p>
-      <div class="inspect-options"><label><input id="inspect-highlight" type="checkbox">选区高亮</label><label><input id="inspect-guides" type="checkbox" checked>参考线 / 作用段</label><button id="inspect-retry">重新载入参考</button></div>
-      <details class="selection-help"><summary>选区说明</summary><p id="inspect-description">高亮表示本步骤选中的发丝。</p><p id="inspect-reference-note"></p><p class="hint">分区按原始发根固定，左右沿模型坐标；数量仅统计显示样本。Ctrl / ⌘ 点击发丝可多选区域。</p></details>
+      <details class="selection-help"><summary>选区显示</summary><button id="inspect-focus">对准选区</button>
+        <div class="inspect-options"><label><input id="inspect-highlight" type="checkbox">高亮</label><label><input id="inspect-guides" type="checkbox" checked>参考线</label></div>
+        <p id="inspect-description"></p><p id="inspect-reference-note"></p>
+      </details>
+      <button id="inspect-retry" class="studio-quiet" type="button" hidden>重新载入参考</button>
       <p id="source-error" class="error" role="alert" hidden></p>
     </section>
-    <section class="workflow-bar" aria-label="整套操作流程"><div class="workflow-heading"><strong id="workflow-title">整套剪烫染流程</strong><button id="workflow-example">载入剪烫染示例</button></div><div id="workflow-steps" class="workflow-steps"></div><div id="workflow-edit-actions" class="workflow-actions"><span>沿用选区追加</span><button id="workflow-add-cut">＋ 剪发</button><button id="workflow-add-perm">＋ 烫发</button><button id="workflow-add-dye">＋ 染发</button></div><button id="workflow-adopt" class="workflow-adopt" hidden>用整套步骤继续编辑</button><p id="workflow-hint">按顺序执行，生成一次即可连续回放全部步骤。</p></section>
+    <section class="workflow-bar" aria-label="造型步骤">
+      <div id="workflow-steps" class="workflow-steps"></div>
+      <button class="studio-quiet" id="manage-steps" type="button" data-open-dialog="steps-dialog">编排步骤</button>
+    </section>
+    <dialog class="studio-dialog studio-wide" id="planner-dialog" aria-labelledby="planner-dialog-title">
+      <div class="dialog-heading"><h2 id="planner-dialog-title">目标规划与演示</h2><button type="button" data-close-dialog>关闭</button></div>
+      <div class="dialog-content">
     <section id="restyle-panel" class="restyle-panel" aria-labelledby="restyle-title">
       <div class="restyle-heading"><h2 id="restyle-title">按目标发型规划</h2><span class="eyebrow">AGENT · 步骤演示</span></div>
       <p class="hint">选另一份头发作为目标发型，自动反推剪发、吹干定型和干剪的步骤；剪法可以载入编辑器继续改，整套步骤可以拍成逐步演示视频。<span id="restyle-source"></span></p>
@@ -131,10 +149,25 @@
       </div>
       <details class="restyle-history"><summary>以前的规划和演示视频</summary><button id="restyle-history-refresh">刷新</button><ul id="restyle-history"></ul></details>
     </section>
-    <section id="process-controls" class="process-controls"><div class="transport-heading"><span id="playback-status">过程回放</span><output id="process-time">0.0 / 0.0 s</output></div><div class="transport"><button id="process-replay" title="从第一步开始播放全部操作">从头播放整套流程</button><button id="process-play" class="play-button" disabled>播放全过程</button><label class="sr-only" for="process-seek">过程时间线</label><input id="process-seek" type="range" min="0" max="1" value="0" step="0.01" disabled><label class="sr-only" for="process-speed">播放速度</label><select id="process-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="process-follow" aria-pressed="true">跟随工具</button></div><div id="process-milestones"></div></section>
-    <div class="stages-bar" id="comparison-stages" hidden><span class="eyebrow">逐步检查</span><div id="stages"></div></div>
+      </div>
+    </dialog>
+    <section id="process-controls" class="process-controls" aria-label="过程回放" hidden>
+      <div class="transport">
+        <button id="process-play" class="play-button" disabled>播放</button>
+        <label class="sr-only" for="process-seek">过程时间线</label><input id="process-seek" type="range" min="0" max="1" value="0" step="0.01" disabled>
+        <output id="process-time">0.0 / 0.0 s</output>
+      </div>
+      <details class="playback-options"><summary>播放选项</summary>
+        <div class="transport"><button id="process-replay">从头播放</button><label class="sr-only" for="process-speed">播放速度</label><select id="process-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select><button id="process-follow" aria-pressed="true">跟随工具</button></div>
+      </details>
+    </section>
+    <dialog class="studio-dialog studio-wide" id="results-dialog" aria-labelledby="results-dialog-title">
+      <div class="dialog-heading"><h2 id="results-dialog-title">结果与历史</h2><button type="button" data-close-dialog>关闭</button></div>
+      <div class="dialog-content">
     <div class="summary"><div><small>完整资产</small><strong id="total">—</strong><span>根发丝</span></div><div><small>剪短数量</small><strong id="cut-count">—</strong><span>根发丝</span></div><div><small>烫发作用</small><strong id="perm-count">—</strong><span>根次 · 累计</span></div><div><small>染色作用</small><strong id="dye-count">—</strong><span>根次 · 累计</span></div><div><small>独立检查</small><strong id="verified">—</strong><span id="verification-hint">发根 / 长度 / 材料坐标</span></div></div>
     <div class="bottom-grid"><section class="panel result-panel"><div class="section-title"><h2>结果与下载</h2><span class="status" id="status">尚未载入</span></div><button id="use-result-plan" class="use-result-plan" disabled>用这份结果的方案继续编辑</button><div id="operation-records"><p class="hint">每一步保留原始 ID，按顺序作用于上一份结果。</p></div><div id="downloads"></div><p class="notice">工具动作为展示动画，造型为静止形状预览；未求解真实接触与弹性松弛。</p></section><section class="panel history-panel"><div class="section-title"><h2>本机结果</h2><button id="refresh">刷新</button></div><div id="history"></div></section></div>
+      </div>
+    </dialog>
   </section>
 </main>
 <script type="module" src="app.js"></script>

@@ -1,6 +1,7 @@
 import {OP_LABELS, OP_DESCRIPTIONS, PlanHistory, validateDIYPlan, createOperation,
-  addOperation, removeOperation, duplicateOperation, moveOperation, operationSummary,
+  addOperation, removeOperation, duplicateOperation, moveOperation,
   selectOperationRegion, setOperationRootBrush, clearOperationRootBrushFilter, historyActionForKey} from './diy-core.mjs';
+import {stepNavigation,retainConfirmed} from './workbench-steps.mjs';
 import {DIYStorage} from './diy-storage.mjs';
 import {renderOperationEditor} from './diy-editor.js';
 
@@ -29,41 +30,69 @@ export class DIYWorkbench {
     this.onColorPreview=onColorPreview;
     this.sessions=new Map();this.busy=false;this.jsonDirty=false;this.displayed=null;
     container.innerHTML=`<div class="controls-scroll">
-      <section class="plan-panel" aria-labelledby="plan-panel-title">
-      <h1 id="plan-panel-title">造型方案</h1>
-      <label>选择头发<select id="asset" aria-label="头发资产"></select></label>
-      <label>选择起始方案<select id="preset" aria-label="手写方案模板"></select></label>
-      <p class="hint preset-description" id="preset-description"></p>
-      <div class="draft-toolbar"><button id="diy-undo" title="撤销上一次方案修改">撤销</button><button id="diy-redo">重做</button><button id="diy-reset">重置方案</button></div>
-      <p class="hint shortcut-hint">离开输入框后：Ctrl / ⌘ + Z 撤销，Ctrl / ⌘ + Shift + Z 重做。</p>
-      <div id="hand-region-slot"></div><details class="hand-step-management"><summary>管理步骤</summary><section class="steps-section" aria-labelledby="steps-title"><div class="section-title"><h2 id="steps-title">操作步骤</h2><span id="step-count" class="step-count"></span></div>
-      <p class="hint">按顺序作用于同一份头发，可分别设置不同区域。</p><ol id="operation-list" class="operation-list"></ol>
-      <div class="step-actions"><button id="step-up" aria-label="将当前步骤上移">↑ 上移</button><button id="step-down" aria-label="将当前步骤下移">↓ 下移</button><button id="step-copy">复制步骤</button><button id="step-delete">删除步骤</button></div>
-      <div class="add-step"><select id="add-type" aria-label="新增操作类型"></select><button id="step-add">＋ 添加步骤</button></div></section></details>
-      <details class="plan-library"><summary>保存与导入</summary>
-      <details class="saved-plans"><summary>我的方案 · 保存在本机</summary>
-      <label>方案名称<input id="saved-name" maxlength="60" placeholder="例如：后区大卷，前侧留长" aria-label="方案名称"></label>
-      <button id="save-plan" class="wide-button">保存为新方案</button>
-      <label>已保存的方案<select id="saved-plan" aria-label="已保存的方案"></select></label><button id="load-saved" class="wide-button">载入选中方案</button>
-      <p class="hint">这里只保存设置。导出 JSON 可以带到其他电脑，完整结果另存于本机结果区。</p></details>
-      <div class="file-actions"><button id="export-plan">导出方案 JSON</button><button id="import-plan">导入方案</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>
-      <p class="storage-status" id="storage-status" role="status"></p>
-      <details class="advanced"><summary>高级：编辑完整 JSON</summary><textarea id="plan" spellcheck="false" aria-label="完整操作方案 JSON"></textarea>
-      <div class="json-actions"><button id="apply-json">应用 JSON 修改</button><button id="discard-json">还原 JSON 文本</button></div>
-      <p class="hint" id="json-note">表单会保留已有的高级字段。网页使用数值方案，外部文件仍通过 CLI 使用。</p></details>
-      </details></section>
-      <section class="editor-rail" aria-label="当前步骤参数与生成">
-      <div class="parameters-scroll">
-      <section class="selected-editor" aria-labelledby="edit-step-title"><h2 id="edit-step-title"></h2>
-      <button id="inspect-step" class="inspect-step wide-button" type="button">查看这一步的选区</button>
-      <div id="hand-host"></div><button id="hand-direct" type="button" aria-pressed="false" disabled>在模型上使用工具</button><p id="hand-feedback" role="status"></p>
-      <details id="hand-parameters"><summary>更多参数</summary><label>这一步做什么<select id="operation-type" aria-label="当前步骤类型"></select></label><div id="operation-editor"></div></details></section>
-      </div><div class="controls-actions"><p id="draft-match" class="draft-match" role="status"></p><p id="draft-note" class="draft-note">每次预览或生成都从原始资产开始，执行方案中的全部步骤。</p>
-      <button id="preview-button" class="preview-button">预览效果</button><button class="primary" id="run">生成完整发型 <span>→</span></button>
-      <div id="job" hidden><div class="job-line"><span id="job-text">准备中</span><span id="job-percent"></span></div><progress id="progress" max="1"></progress></div>
-      <p class="error" id="error" role="alert" hidden></p></div></section></div>`;
-    this.$=id=>container.querySelector('#'+id);
-    this.$('inspect-step').disabled=typeof onInspect!=='function';
+      <section class="plan-panel" aria-label="当前步骤发区">
+        <div id="hand-region-slot"></div>
+      </section>
+      <dialog class="studio-dialog" id="plan-dialog" aria-labelledby="plan-panel-title">
+        <div class="dialog-heading"><h2 id="plan-panel-title">造型方案</h2><button type="button" data-close-dialog aria-label="关闭方案">关闭</button></div>
+        <div class="dialog-content">
+          <label>头发资产<select id="asset" aria-label="头发资产"></select></label>
+          <label>方案模板<select id="preset" aria-label="手写方案模板"></select></label>
+          <p class="hint preset-description" id="preset-description"></p>
+          <details class="plan-library"><summary>保存与导入</summary>
+            <label>方案名称<input id="saved-name" maxlength="60" placeholder="例如：后区大卷，前侧留长" aria-label="方案名称"></label>
+            <button type="button" id="save-plan">保存为新方案</button>
+            <label>已保存的方案<select id="saved-plan" aria-label="已保存的方案"></select></label>
+            <button type="button" id="load-saved">载入选中方案</button>
+            <div class="file-actions"><button type="button" id="export-plan">导出方案 JSON</button><button type="button" id="import-plan">导入方案</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>
+          </details>
+          <details class="advanced"><summary>编辑方案 JSON</summary>
+            <textarea id="plan" spellcheck="false" aria-label="完整操作方案 JSON"></textarea>
+            <div class="json-actions"><button type="button" id="apply-json">应用 JSON 修改</button><button type="button" id="discard-json">还原 JSON 文本</button></div>
+            <p class="hint" id="json-note"></p>
+          </details>
+          <p class="storage-status" id="storage-status" role="status"></p>
+          <p class="error dialog-error" role="alert" hidden></p>
+        </div>
+      </dialog>
+      <dialog class="studio-dialog" id="steps-dialog" aria-labelledby="steps-title">
+        <div class="dialog-heading"><h2 id="steps-title">编排步骤</h2><button type="button" data-close-dialog aria-label="关闭步骤编排">关闭</button></div>
+        <div class="dialog-content steps-section">
+          <div class="section-title"><strong id="managed-step"></strong><span id="step-count" class="step-count"></span></div>
+          <label>当前步骤类型<select id="operation-type" aria-label="当前步骤类型"></select></label>
+          <div class="step-actions"><button type="button" id="step-up" aria-label="将当前步骤上移">↑ 上移</button><button type="button" id="step-down" aria-label="将当前步骤下移">↓ 下移</button><button type="button" id="step-copy">复制</button><button type="button" id="step-delete">删除</button></div>
+          <div class="add-step"><select id="add-type" aria-label="新增操作类型"></select><button type="button" id="step-add">添加一步</button></div>
+          <p class="hint">新增步骤沿用当前选区，按底部顺序执行。</p>
+          <p class="error dialog-error" role="alert" hidden></p>
+        </div>
+      </dialog>
+      <section class="editor-rail" aria-label="当前步骤">
+        <div class="parameters-scroll">
+          <section class="selected-editor" aria-labelledby="edit-step-title">
+            <p class="step-position" id="step-position"></p><h2 id="edit-step-title"></h2>
+            <div id="hand-host"></div>
+            <button id="hand-direct" type="button" aria-pressed="false" disabled>在模型上使用工具</button>
+            <p id="hand-feedback" role="status"></p>
+            <details id="hand-parameters"><summary>更多参数</summary><div id="operation-editor"></div></details>
+          </section>
+        </div>
+        <div class="controls-actions">
+          <button id="finish-step" class="preview-button" type="button" disabled>完成本步</button>
+          <button id="preview-button" class="studio-quiet" type="button" disabled>提前预览</button>
+          <div id="result-actions" hidden>
+            <h2>造型结果</h2><p id="draft-match" class="draft-match" role="status"></p>
+            <button class="primary" id="run" type="button">生成完整发型</button>
+            <button id="show-result" class="studio-quiet" type="button" data-open-dialog="results-dialog">结果与下载</button>
+          </div>
+          <div id="job" hidden><div class="job-line"><span id="job-text">准备中</span><span id="job-percent"></span></div><progress id="progress" max="1"></progress></div>
+          <p class="error" id="error" role="alert" hidden></p>
+        </div>
+      </section>
+      <div class="draft-toolbar" id="hand-history" aria-label="编辑历史">
+        <button type="button" id="diy-undo" title="撤销上一次方案修改" aria-label="撤销" disabled>↶ <span>撤销</span></button>
+        <button type="button" id="diy-redo" aria-label="重做" disabled>↷ <span>重做</span></button>
+      </div></div>`;
+    this.$=id=>container.querySelector('#'+id)||container.ownerDocument.getElementById(id);
     for(const id of ['add-type','operation-type'])for(const [value,label]of Object.entries(OP_LABELS))this.$(id).add(new Option(label,value));
     this.bind();
   }
@@ -71,11 +100,11 @@ export class DIYWorkbench {
   get plan(){return this.session?.history.plan;}
   draftSnapshot(plan=this.plan){
     const selectedIndex=plan.operations.findIndex(op=>op.id===this.session.selected);
-    return {plan:clone(plan),operation:clone(plan.operations[Math.max(0,selectedIndex)]),selectedIndex:Math.max(0,selectedIndex)};
+    return {plan:clone(plan),operation:clone(plan.operations[Math.max(0,selectedIndex)]),selectedIndex:Math.max(0,selectedIndex),confirmed:[...this.session.confirmed]};
   }
   notifyDraft(){
     if(!this.plan)return;
-    const snapshot=this.draftSnapshot(),key=fingerprint({plan:snapshot.plan,selectedIndex:snapshot.selectedIndex});
+    const snapshot=this.draftSnapshot(),key=fingerprint({plan:snapshot.plan,selectedIndex:snapshot.selectedIndex,confirmed:snapshot.confirmed});
     if(key===this.lastDraftKey)return;
     snapshot.assetChanged=this.notifiedAsset!==snapshot.plan.asset_id;
     this.lastDraftKey=key;this.notifiedAsset=snapshot.plan.asset_id;
@@ -95,22 +124,29 @@ export class DIYWorkbench {
     this.commit(next,op.id);await this.requestEditView();
   }
   async inspectOperation(id) {
-    this.guard();if(!this.plan.operations.some(op=>op.id===id))throw new Error('这一步已经移除。');
-    this.session.selected=id;this.render();await this.requestEditView();
+    this.guard();
+    if(!this.plan.operations.some(op=>op.id===id))throw new Error('这一步已经移除。');
+    this.validateEditorInputs();
+    if(this.session.selected!==id){this.session.selected=id;this.$('hand-parameters').open=false;this.render();}
+    await this.requestEditView();
   }
-  get combinedExample(){return this.catalog?.presets.find(item=>item.plan.asset_id===this.activeAsset&&combinedIds.includes(item.id));}
-  async loadCombinedExample() {
-    this.guard();const example=this.combinedExample;
-    if(!example)throw new Error('这顶头发没有完整示例，可用追加按钮安排剪、烫、染步骤。');
-    this.session.template=example.id;this.commit(example.plan,example.plan.operations[0].id);this.renderTemplates();await this.requestEditView();
+  async finishStep() {
+    this.guard();
+    this.validateEditorInputs();
+    const nav=stepNavigation(this.plan.operations,this.session.selected);
+    if(!nav)return;
+    this.session.confirmed.add(this.session.selected);
+    if(nav.nextId){
+      await this.inspectOperation(nav.nextId);
+      this.$('edit-step-title').focus({preventScroll:true});
+    }else{
+      this.notifyDraft();
+      await this.onRun(true);
+    }
   }
-  async openDye({add=false}={}) {
-    this.guard();const snapshot=this.draftSnapshot();
-    if(add||snapshot.operation.type!=='dye')await this.appendStep('dye');
-    else await this.requestEditView();
-    const scroller=this.container.querySelector('.parameters-scroll'),palette=this.container.querySelector('.dye-color-row');
-    if(palette)this.$('hand-parameters').open=true;
-    if(scroller&&palette)scroller.scrollTo({top:scroller.scrollTop+palette.getBoundingClientRect().top-scroller.getBoundingClientRect().top-8,behavior:'auto'});
+  reviseConfirmation(previous,next) {
+    this.session.confirmed=retainConfirmed(previous.operations,next.operations,this.session.confirmed,
+      (left,right)=>fingerprint(left)===fingerprint(right));
   }
   clearRootBrush(){this.setRootBrush([]);}
   useRegionSelection(){
@@ -120,8 +156,11 @@ export class DIYWorkbench {
     const plan=await this.submissionPlan();this.clearError();
     await this.onInspect?.(this.draftSnapshot(plan));
   }
-  showError(error){this.$('error').textContent=error.message||String(error);this.$('error').hidden=false;}
-  clearError(){this.$('error').hidden=true;}
+  showError(error){
+    const target=this.container.ownerDocument.querySelector('dialog[open] .dialog-error')||this.$('error');
+    target.textContent=error.message||String(error);target.hidden=false;
+  }
+  clearError(){this.$('error').hidden=true;this.container.ownerDocument.querySelectorAll('.dialog-error').forEach(el=>el.hidden=true);}
   guard(){if(this.busy)throw new Error('请等待本次计算完成。');if(this.jsonDirty)throw new Error('先应用或还原 JSON 文本修改，再编辑步骤。');}
   safe(action){return async()=>{try{await action();}catch(error){this.showError(error);}};}
   install(catalog,{activeAsset}={}){
@@ -143,7 +182,7 @@ export class DIYWorkbench {
       const first=this.templates(asset)[0];let plan=first?.plan,restored=false;
       try{const saved=this.storage?.readDraft(asset);if(saved){plan=saved;restored=true;}}catch(error){this.showStorageError(error);}
       plan=plan||{schema_version:'1.0',asset_id:asset,units:'mm',coordinate_system:'blender_z_up_centered_v1',operations:[createOperation('cut_plane')]};
-      this.sessions.set(asset,{history:new PlanHistory(plan),selected:plan.operations[0].id,template:restored?'__diy':first?.id||'__diy'});
+      this.sessions.set(asset,{history:new PlanHistory(plan),confirmed:new Set(),selected:plan.operations[0].id,template:restored?'__diy':first?.id||'__diy'});
       if(restored)this.$('storage-status').textContent='已恢复这顶头发上次未完成的草稿。';
     }
     this.renderTemplates();this.render();this.renderSaved();this.clearError();
@@ -157,6 +196,7 @@ export class DIYWorkbench {
   commit(plan,selected){
     this.guard();validateDIYPlan(plan,this.assets);
     if(plan.asset_id!==this.activeAsset)throw new Error('请先切换到方案对应的头发资产。');
+    this.reviseConfirmation(this.plan,plan);
     this.session.history.commit(plan);if(selected)this.session.selected=selected;
     this.clearError();this.render();this.persist();
   }
@@ -166,33 +206,34 @@ export class DIYWorkbench {
     const plan=this.plan;if(!plan)return;const session=this.session;
     if(!plan.operations.some(op=>op.id===session.selected))session.selected=plan.operations[0].id;
     const selected=plan.operations.find(op=>op.id===session.selected),index=plan.operations.indexOf(selected);
-    const rowList=plan.operations.map((op,i)=>{
-      const item=document.createElement('li'),button=document.createElement('button'),number=document.createElement('span'),copy=document.createElement('span'),title=document.createElement('strong'),summary=document.createElement('small');
-      button.type='button';button.className='operation-select';button.setAttribute('aria-pressed',String(op.id===selected.id));button.setAttribute('aria-label',`选择第 ${i+1} 步：${OP_LABELS[op.type]}`);
-      number.className='operation-number';number.textContent=String(i+1).padStart(2,'0');title.textContent=OP_LABELS[op.type];summary.textContent=operationSummary(op);
-      copy.append(title,summary);button.append(number,copy);item.append(button);button.onclick=this.safe(()=>{this.guard();session.selected=op.id;this.render();});return item;
-    });
-    this.$('operation-list').replaceChildren(...rowList);this.$('step-count').textContent=`${plan.operations.length} / 32`;
-    this.$('edit-step-title').textContent=`第 ${index+1} 步 · ${OP_LABELS[selected.type]}`;this.$('operation-type').value=selected.type;
-    const editor=this.$('operation-editor'),open=[...editor.querySelectorAll('details')].map((el,i)=>el.open?i:-1);
-    renderOperationEditor(editor,selected,changed=>this.editOperation(changed),{onPreview:operation=>this.onColorPreview?.(operation)});
+    this.$('step-count').textContent=`${plan.operations.length} 步`;
+    this.$('managed-step').textContent=`第 ${index+1} 步 · ${OP_LABELS[selected.type]}`;
+    this.$('step-position').textContent=`第 ${index+1} 步 / 共 ${plan.operations.length} 步`;
+    this.$('edit-step-title').textContent=OP_LABELS[selected.type];
+    this.$('edit-step-title').tabIndex=-1;
+    this.$('finish-step').textContent=index===plan.operations.length-1?'完成并预览':'完成本步';
+    this.$('finish-step').disabled=this.busy;this.$('preview-button').disabled=this.busy;
+    this.$('operation-type').value=selected.type;
+    const editor=this.$('operation-editor'),open=this.editorOperationId===selected.id?[...editor.querySelectorAll('details')].map((el,i)=>el.open?i:-1):[];
+    this.editorOperationId=selected.id;
+    renderOperationEditor(editor,selected,changed=>this.editOperation(changed),{onPreview:operation=>this.onColorPreview?.(operation),showRegions:false});
     [...editor.querySelectorAll('details')].forEach((el,i)=>{if(open.includes(i))el.open=true;});
     this.$('step-up').disabled=index===0;this.$('step-down').disabled=index===plan.operations.length-1;
     this.$('step-delete').disabled=plan.operations.length===1;this.$('step-add').disabled=plan.operations.length>=32;this.$('step-copy').disabled=plan.operations.length>=32;
-    this.$('diy-undo').disabled=!session.history.canUndo;this.$('diy-redo').disabled=!session.history.canRedo;this.$('diy-reset').disabled=session.template==='__diy';
+    this.$('diy-undo').disabled=!session.history.canUndo;this.$('diy-redo').disabled=!session.history.canRedo;
     this.$('plan').value=JSON.stringify(plan,null,2);this.jsonDirty=false;this.lockJson(false);this.refreshStatus();this.notifyDraft();
   }
   lockJson(dirty){
     this.$('json-note').textContent=dirty?'JSON 文本尚未应用。先应用或还原，再继续编辑步骤。':'表单保留已有高级字段；可以在此编辑完整方案。';
-    for(const selector of ['.steps-section','.selected-editor','.draft-toolbar'])this.container.querySelector(selector).inert=dirty;
+    for(const selector of ['.steps-section','.selected-editor','#finish-step','#preview-button'])this.container.querySelector(selector).inert=dirty;
+    this.$('hand-history').inert=dirty||this.busy;
     this.$('asset').disabled=dirty;this.$('preset').disabled=dirty;
   }
   editOperation(changed,{redraw=false}={}){
     this.guard();const next=this.plan;next.operations[next.operations.findIndex(op=>op.id===changed.id)]=changed;
-    validateDIYPlan(next,this.assets);this.session.history.commit(next);this.clearError();
+    validateDIYPlan(next,this.assets);this.reviseConfirmation(this.plan,next);this.session.history.commit(next);this.clearError();
     if(redraw){this.render();this.persist();return;}
     // Keep focused fields and list buttons in place during a numeric edit.
-    [...this.$('operation-list').children].forEach((row,i)=>{row.querySelector('small').textContent=operationSummary(next.operations[i]);});
     this.$('diy-undo').disabled=!this.session.history.canUndo;this.$('diy-redo').disabled=!this.session.history.canRedo;
     this.$('plan').value=JSON.stringify(next,null,2);this.persist();this.refreshStatus();this.notifyDraft();
   }
@@ -204,9 +245,11 @@ export class DIYWorkbench {
     if(this.busy)text='正在计算提交时的方案，请稍候';
     this.$('draft-match').textContent=text;this.$('draft-match').classList.toggle('stale',!!this.displayed&&fingerprint(this.displayed.plan)!==fingerprint(this.plan));this.onStatus?.(text);
   }
+  get displayedMatchesDraft(){return !!this.displayed&&fingerprint(this.displayed.plan)===fingerprint(this.plan);}
   setDisplayed(result){this.displayed={plan:clone(result.plan),preview:!!result.preview};this.refreshStatus();}
   setBusy(value){
     this.busy=value;this.container.querySelector('.controls-scroll').inert=value;
+    this.$('finish-step').disabled=value||!this.plan;this.$('diy-undo').disabled=value||!this.session?.history.canUndo;this.$('diy-redo').disabled=value||!this.session?.history.canRedo;
     this.$('run').disabled=value;this.$('preview-button').disabled=value;this.refreshStatus();
   }
   async applyJSON(){
@@ -215,15 +258,18 @@ export class DIYWorkbench {
     if(plan.asset_id!==this.activeAsset)throw new Error('JSON 的资产不同，请使用“导入方案”切换资产，或先切换头发。');
     await this.validateRemote(plan);if(this.$('plan').value!==text)throw new Error('校验时 JSON 又有修改，请重新应用。');this.jsonDirty=false;this.commit(plan);
   }
-  async submissionPlan(){
-    if(this.busy)throw new Error('已有计算正在进行。');
-    if(this.jsonDirty)await this.applyJSON();
+  validateEditorInputs(){
     for(const input of this.$('operation-editor').querySelectorAll('input,select'))if(!input.checkValidity()){
       for(let parent=input.parentElement;parent&&parent!==this.container;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
       input.reportValidity();throw new Error('请先修正当前步骤中标出的参数。');
     }
     const primary=this.$('hand-value');
     if(primary&&!primary.checkValidity()){primary.reportValidity();throw new Error('请先修正工具参数。');}
+  }
+  async submissionPlan(){
+    if(this.busy)throw new Error('已有计算正在进行。');
+    if(this.jsonDirty)await this.applyJSON();
+    this.validateEditorInputs();
     return validateDIYPlan(this.plan,this.assets);
   }
   async adopt(plan){
@@ -253,13 +299,19 @@ export class DIYWorkbench {
       event.preventDefault();this.$('diy-'+action).click();
     };
     keyboardOwners.set(document,this.keydown);document.addEventListener('keydown',this.keydown);
-    click('inspect-step',()=>this.requestEditView());
     this.$('asset').onchange=this.safe(()=>this.switchAsset(this.$('asset').value));
     this.$('preset').onchange=this.safe(()=>{this.guard();const item=this.catalog.presets.find(x=>x.id===this.$('preset').value);if(!item){this.session.template='__diy';this.renderTemplates();return;}this.session.template=item.id;this.commit(item.plan,item.plan.operations[0].id);this.renderTemplates();});
-    click('diy-reset',()=>{const item=this.catalog.presets.find(x=>x.id===this.session.template);if(item)this.commit(item.plan,item.plan.operations[0].id);});
-    for(const action of ['undo','redo'])click('diy-'+action,()=>{this.guard();this.session.history[action]();this.clearError();this.render();this.persist();});
-    click('step-add',()=>{if(this.$('add-type').value==='dye')return this.openDye({add:true});const next=addOperation(this.plan,this.$('add-type').value);this.commit(next,next.operations.at(-1).id);});
-    click('step-delete',()=>this.commit(removeOperation(this.plan,this.session.selected)));
+    for(const action of ['undo','redo'])click('diy-'+action,()=>{this.guard();const previous=this.plan;this.session.history[action]();this.reviseConfirmation(previous,this.plan);this.clearError();this.render();this.persist();});
+    click('step-add',async()=>{
+      await this.appendStep(this.$('add-type').value);
+      this.$('steps-dialog').close();
+      this.$('edit-step-title').focus({preventScroll:true});
+    });
+    click('step-delete',()=>{
+      const plan=this.plan,index=plan.operations.findIndex(op=>op.id===this.session.selected);
+      const next=removeOperation(plan,this.session.selected);
+      this.commit(next,next.operations[Math.min(index,next.operations.length-1)].id);
+    });
     click('step-copy',()=>{const before=new Set(this.plan.operations.map(x=>x.id)),next=duplicateOperation(this.plan,this.session.selected);this.commit(next,next.operations.find(x=>!before.has(x.id)).id);});
     click('step-up',()=>this.commit(moveOperation(this.plan,this.session.selected,-1)));click('step-down',()=>this.commit(moveOperation(this.plan,this.session.selected,1)));
     this.$('operation-type').onchange=this.safe(()=>{this.guard();const plan=this.plan,index=plan.operations.findIndex(x=>x.id===this.session.selected),previous=plan.operations[index];
@@ -271,12 +323,13 @@ export class DIYWorkbench {
     });
     this.$('plan').oninput=()=>{this.jsonDirty=true;this.lockJson(true);this.refreshStatus();};
     click('apply-json',()=>this.applyJSON());click('discard-json',()=>{this.jsonDirty=false;this.clearError();this.render();});
+    click('finish-step',()=>this.finishStep());
     click('preview-button',()=>this.onRun(true));click('run',()=>this.onRun(false));
     click('save-plan',async()=>{const requestedName=this.$('saved-name').value.trim(),plan=await this.checkedSnapshot();if(!this.storage)throw new Error('浏览器无法保存，请使用导出 JSON。');
       const name=requestedName||`我的 ${assetLabels[plan.asset_id]||plan.asset_id} DIY`;
       const saved=this.storage.saveNamed(name,plan);this.renderSaved(saved.id);this.$('storage-status').textContent=`已保存“${saved.name}”，原有方案保留。`;
     });
-    click('load-saved',async()=>{if(!this.storage)return;await this.adopt(this.storage.readNamed(this.$('saved-plan').value));});
+    click('load-saved',async()=>{if(!this.storage)return;await this.adopt(this.storage.readNamed(this.$('saved-plan').value));await this.requestEditView();this.$('plan-dialog').close();});
     click('export-plan',async()=>{const plan=await this.checkedSnapshot();
       const exported=await this.exportRemote(plan),link=document.createElement('a');
       link.href=exported.url;link.download=exported.filename;link.click();
@@ -284,7 +337,7 @@ export class DIYWorkbench {
     });
     click('import-plan',()=>{this.guard();this.$('import-file').click();});
     this.$('import-file').onchange=this.safe(async()=>{const file=this.$('import-file').files[0];this.$('import-file').value='';if(!file)return;
-      if(file.size>65536)throw new Error('方案文件请控制在 64 KiB 以内。');await this.adopt(JSON.parse(await file.text()));
+      if(file.size>65536)throw new Error('方案文件请控制在 64 KiB 以内。');await this.adopt(JSON.parse(await file.text()));await this.requestEditView();this.$('plan-dialog').close();
     });
   }
   destroy(){

@@ -17,7 +17,7 @@ function element(tag, text, className) {
   return node;
 }
 
-export function renderOperationEditor(container, operation, onChange, {onPreview}={}) {
+export function renderOperationEditor(container, operation, onChange, {onPreview,showRegions=true}={}) {
   let current = clone(operation);
   container.replaceChildren();
   const error = element('p', '', 'editor-error');
@@ -121,27 +121,30 @@ export function renderOperationEditor(container, operation, onChange, {onPreview
       (next, value) => setter(next, index, value)));
   }
 
-  const regionSection = section('这一步作用在哪里');
-  const regionButtons = element('div', undefined, 'diy-region-buttons'); regionButtons.setAttribute('aria-label', '当前步骤操作区域');
-  regionSection.append(regionButtons);
-  const selected = current.selection?.regions || ['all'];
-  for (const [region, label] of REGIONS) {
-    const b = button(regionButtons, label, () => commit(next => {
-      const regions = next.selection?.regions || ['all'];
-      let changed;
-      if (region === 'all') changed = ['all'];
-      else if (regions.includes('all')) changed = [region];
-      else changed = regions.includes(region) ? regions.filter(name => name !== region) : [...regions, region];
-      if (!changed.length) throw new Error('请至少选择一个区域；也可以选“整顶头发”。');
-      next.selection = {...(next.selection || {}), regions: changed};
-    }, null, true));
-    b.setAttribute('aria-pressed', String(selected.includes(region)));
+  const regionSection = showRegions?section('这一步作用在哪里'):null;
+  if(regionSection){
+    const regionButtons = element('div', undefined, 'diy-region-buttons'); regionButtons.setAttribute('aria-label', '当前步骤操作区域');
+    regionSection.append(regionButtons);
+    const selected = current.selection?.regions || ['all'];
+    for (const [region, label] of REGIONS) {
+      const b = button(regionButtons, label, () => commit(next => {
+        const regions = next.selection?.regions || ['all'];
+        let changed;
+        if (region === 'all') changed = ['all'];
+        else if (regions.includes('all')) changed = [region];
+        else changed = regions.includes(region) ? regions.filter(name => name !== region) : [...regions, region];
+        if (!changed.length) throw new Error('请至少选择一个区域；也可以选“整顶头发”。');
+        next.selection = {...(next.selection || {}), regions: changed};
+      }, null, true));
+      b.setAttribute('aria-pressed', String(selected.includes(region)));
+    }
+    hint(regionSection, '可以同时选择多个区域。前后左右按模型坐标划分。');
   }
-  hint(regionSection, '可以同时选择多个区域。前后左右按模型坐标划分。');
   const extraSelection = Object.keys(current.selection || {}).filter(key => key !== 'regions');
   if (extraSelection.length) {
-    hint(regionSection, `还保留了局部或精细筛选（${extraSelection.map(key => ({strand_ids:'指定发丝编号',root_height_mm:'发根高度',azimuth_deg:'方位角',root_brush:'局部画笔'}[key] || key)).join('、')}），与上面的区域取交集。`);
-    button(regionSection, '清除额外筛选，只按区域选择', () => commit(next => {
+    const filters=regionSection||section('已应用的发束筛选');
+    hint(filters, `还保留了局部或精细筛选（${extraSelection.map(key => ({strand_ids:'指定发丝编号',root_height_mm:'发根高度',azimuth_deg:'方位角',root_brush:'局部画笔'}[key] || key)).join('、')}），与上面的区域取交集。`);
+    button(filters, '清除额外筛选，只按区域选择', () => commit(next => {
       next.selection = {regions: [...(next.selection?.regions || ['all'])]};
     }, null, true));
   }
