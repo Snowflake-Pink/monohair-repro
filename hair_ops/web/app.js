@@ -1,10 +1,13 @@
+import {renderInstrument,toolName} from './hand-instrument.js';
+import {installGestures} from './hand-gestures.js';
+import {supportsDirect} from './hand-tool.mjs';
 import * as THREE from './vendor/three.module.js';
 import {headMesh,hairSourceNotice} from './head-surface.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {ProcessPlayer} from './process-viewer.js';
 import {DIYWorkbench} from './diy-workbench.js';
 import {DIYInspector} from './diy-inspector.js';
-import {OP_LABELS} from './diy-core.mjs';
+import {OP_LABELS,operationSummary} from './diy-core.mjs';
 import {LocalBrush} from './diy-local-brush.js';
 import {stageColors,pointColors} from './hair-color.mjs';
 import {ReconstructionFlow} from './reconstruction.js';
@@ -21,7 +24,24 @@ let resultStatus='尚未预览当前方案',sourceQueue=Promise.resolve();
 const sourceLoads=new Map();
 let detailSize={width:230,height:180};
 let localBrush,brushLocked=false,brushLockState;
-let workflowKey='';
+let workflowKey='',handGestures;
+const reportTool=(message,failed=false)=>{
+  $('hand-feedback').textContent=message;$('hand-feedback').classList.toggle('brush-error',failed);
+};
+function directIndicator(){
+  const toggle=$('hand-direct'),op=draftSnapshot?.operation;
+  const enabled=mode==='edit'&&!busy&&supportsDirect(op)&&sourceData?.descriptor.asset_id===draftSnapshot?.plan.asset_id;
+  toggle.disabled=!enabled;
+  if(!enabled)toggle.setAttribute('aria-pressed','false');
+  const armed=toggle.getAttribute('aria-pressed')==='true';
+  renderer?.domElement.classList.toggle('hand-armed',armed);
+  toggle.textContent=armed?'返回旋转模型':'在模型上使用'+(op?toolName(op):'工具');
+  if(armed)$('viewer-help').textContent='在选中的发丝上拖动　·　Esc 取消本次操作';
+}
+function disarm(){
+  $('hand-direct').setAttribute('aria-pressed','false');directIndicator();
+}
+
 const fail=error=>{if(diy)diy.showError(error);else console.error(error);};
 async function request(url,options){const response=await fetch(url,options);if(!response.ok){let message;try{message=(await response.json()).error;}catch{message=response.statusText;}throw new Error(message||`HTTP ${response.status}`);}return response;}
 async function json(url,options){return(await request(url,options)).json();}
@@ -69,6 +89,9 @@ function initViewer() {
     const region=inspector.pickRegion(new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1),camera);
     if(region)try{diy.selectRegion(region,{toggle:event.ctrlKey||event.metaKey});}catch(error){fail(error);}
   });
+  handGestures=installGestures({canvas:renderer.domElement,host:$('hand-host'),toggle:$('hand-direct'),
+    getState:()=>({diy,mode,busy,camera,controls,inspector,sourceData,draftSnapshot,brushLocked}),
+    renderInspection:operation=>renderInspection(operation,{forceGuides:!!operation}),report:reportTool});
   localBrush=new LocalBrush(renderer.domElement,{
     tool:$('selection-tool'),size:$('brush-size'),radius:$('root-brush-radius'),cursor:$('brush-cursor'),
     getContext:()=>{
@@ -133,7 +156,7 @@ function fittedDistance(){
   return radius/Math.sin(angle)*1.16;
 }
 function setMode(next) {
-  if(next!=='edit'){localBrush?.cancel();$('selection-tool').value='region';controls.mouseButtons.RIGHT=THREE.MOUSE.PAN;$('brush-cursor').hidden=true;renderer.domElement.classList.remove('brush-active');}
+  if(next!=='edit'){handGestures?.cancel();localBrush?.cancel();$('selection-tool').value='region';controls.mouseButtons.RIGHT=THREE.MOUSE.PAN;$('brush-cursor').hidden=true;renderer.domElement.classList.remove('brush-active');}
   mode=next;document.body.classList.toggle('is-editing',next==='edit');
   for(const key of ['edit','process','compare']){$('mode-'+key).classList.toggle('active',next===key);$('mode-'+key).setAttribute('aria-pressed',String(next===key));}
   $('viewport').classList.toggle('process-mode',next==='process');$('viewport').classList.toggle('edit-mode',next==='edit');
@@ -147,7 +170,7 @@ function setMode(next) {
   const data=next==='edit'?sourceData:loaded;
   if(data){fitData(data);const d=data.descriptor;$('sample-note').textContent=`${d.displayed_strands===d.total_strands?'全部发丝 · 100%':'显示发丝'} ${fmt(d.displayed_strands)} / ${fmt(d.total_strands)} 根`;}
   refreshDisplayState();
-  renderWorkflow();
+  directIndicator();renderWorkflow();
 }
 function fitData(data){const d=data.descriptor,a=data.arrays;const box=new THREE.Box3().setFromArray(a[d.stages[0].current]);box.expandByPoint(new THREE.Vector3(0,0,0));target=box.getCenter(new THREE.Vector3());radius=box.getSize(new THREE.Vector3()).length()/2;}
 function syncBrushTool(){
@@ -158,7 +181,13 @@ function syncBrushTool(){
 }
 function refreshDisplayState(){$('display-state').textContent=mode==='edit'?(draftSnapshot?.operation.type==='dye'?'即时染发试色 · 可继续涂选与调色':'原始输入参考 · 修改后点快速预览'):resultStatus;}
 function updateWorkflowActive(index){
-  document.querySelectorAll('#workflow-steps button').forEach((button,i)=>button.setAttribute('aria-current',i===index?'step':'false'));
+  const rail=$('workflow-steps');
+  [...rail.children].forEach((button,i)=>button.setAttribute('aria-current',i===index?'step':'false'));
+  const step=rail.children[index];
+  if(!step)return;
+  const view=rail.getBoundingClientRect(),box=step.getBoundingClientRect();
+  if(box.right>view.right+1)rail.scrollLeft+=box.right-view.right;
+  else if(box.left<view.left-1)rail.scrollLeft+=box.left-view.left;
 }
 function renderWorkflow(){
   const editing=mode==='edit',plan=editing||busy?draftSnapshot?.plan:loaded?.plan,ops=plan?.operations||[];
@@ -170,27 +199,33 @@ function renderWorkflow(){
   if(key!==workflowKey){
     workflowKey=key;
     $('workflow-steps').replaceChildren(...ops.map((op,i)=>{
-      const button=document.createElement('button');button.textContent=`${String(i+1).padStart(2,'0')} ${OP_LABELS[op.type]}`;
+      const button=document.createElement('button'),number=document.createElement('span'),label=document.createElement('strong'),summary=document.createElement('small');
+      number.className='hand-index';number.textContent=String(i+1).padStart(2,'0');
+      label.textContent=OP_LABELS[op.type];button.append(number,label,summary);
       button.title=editing?'编辑这一步的选区与参数':'回看到这一操作的开始';
       button.onclick=()=>{if(mode==='edit')diy.inspectOperation(op.id).catch(fail);else if(player.process?.operations[i]){setMode('process');player.pause();player.seek(player.process.operations[i].start);}};
       return button;
     }));
   }
   updateWorkflowActive(editing?draftSnapshot?.selectedIndex:mode==='compare'?stageIndex-1:player.operation?.index);
-  document.querySelectorAll('#workflow-steps button').forEach(button=>button.disabled=busy&&(editing||!$('process-waiting').hidden));
+  document.querySelectorAll('#workflow-steps button').forEach((button,i)=>{
+    button.querySelector('small').textContent=operationSummary(ops[i]);
+    button.disabled=busy&&(editing||!$('process-waiting').hidden);
+  });
   $('workflow-hint').textContent=editing?'追加操作会保留已有步骤；执行一次，按顺序完成整套剪烫染。':'点击“从头播放整套流程”，连续重放全部步骤；也可点上方步骤或拖动时间线。';
 }
-function renderInspection(operationOverride){
+function renderInspection(operationOverride,{forceGuides=false}={}){
   if(!sourceData||!draftSnapshot||sourceData.descriptor.asset_id!==draftSnapshot.plan.asset_id)return;
   const {selectedIndex}=draftSnapshot,operation=operationOverride||draftSnapshot.operation;
   $('inspect-asset').textContent='原始头发 · '+({big_wavy1:'长卷发',short_curly1:'短卷发'}[sourceData.descriptor.asset_id]||catalog.asset_names?.[sourceData.descriptor.asset_id]||sourceData.descriptor.asset_id)+hairSourceNotice(sourceData.descriptor);
-  const result=inspector.setOperation(operation,{showGuides:$('inspect-guides').checked,showSelection:$('inspect-highlight').checked,operations:[...draftSnapshot.plan.operations.slice(0,selectedIndex),operation]});
+  const result=inspector.setOperation(operation,{showGuides:forceGuides||$('inspect-guides').checked,showSelection:$('inspect-highlight').checked,operations:[...draftSnapshot.plan.operations.slice(0,selectedIndex),operation]});
   $('inspect-title').textContent=`第 ${selectedIndex+1} 步 · ${OP_LABELS[operation.type]}`;
   $('inspect-selection-count').textContent=`选中 ${fmt(result.selected)} / ${fmt(result.total)} 根${sourceData.descriptor.displayed_strands===sourceData.descriptor.total_strands?'完整发丝':'显示样本'}`;
   $('inspect-description').textContent=result.hint;
   $('inspect-reference-note').textContent=selectedIndex>0?'这里显示原始头发；前面步骤造成的变化，请通过快速预览查看。':'这里只调整选区和参考参数；点快速预览后才执行剪烫。';
   const regions=operation.selection?.regions||['all'];
   document.querySelectorAll('[data-inspect-region]').forEach(button=>button.setAttribute('aria-pressed',String(regions.includes(button.dataset.inspectRegion))));
+  document.querySelectorAll('.map-region').forEach(group=>group.classList.toggle('active',regions.includes('all')||regions.includes(group.dataset.zone)));
   const local=operation.selection?.root_brush;
   $('local-selection-status').textContent=local===undefined?'当前使用区域选择；选择“画笔添加”即可创建更小的局部选区。':local.length===0?'局部选区已清空：本步骤不会处理任何发丝。':`局部选区 · ${fmt(result.selected)} 根显示样本；完整计算按同一发根范围选取真实发丝。`;
   $('brush-clear').disabled=busy||!local?.length;$('brush-region').disabled=busy||local===undefined;
@@ -224,17 +259,21 @@ async function showSource(assetId){
   finally{if(draftSnapshot.plan.asset_id===assetId)$('source-loading').hidden=true;}
 }
 function draftChanged(snapshot){
-  localBrush?.cancel();
+  handGestures?.cancel();localBrush?.cancel();
+  const sameStep=draftSnapshot?.operation.id===snapshot.operation.id&&!snapshot.assetChanged&&draftSnapshot?.operation.type===snapshot.operation.type;
   draftSnapshot=snapshot;
+  if(!sameStep){disarm();reportTool('');}
+  renderInstrument($('hand-host'),{operation:snapshot.operation,diy,report:reportTool});
+  directIndicator();
   if(snapshot.assetChanged){setMode('edit');showSource(snapshot.plan.asset_id);}
   else renderInspection();
   renderWorkflow();
 }
 async function inspectStep(){
   if(busy)return;
-  setMode('edit');if(!sourceData||sourceData.descriptor.asset_id!==draftSnapshot.plan.asset_id)await showSource(draftSnapshot.plan.asset_id);
+  if(mode!=='edit')setMode('edit');if(!sourceData||sourceData.descriptor.asset_id!==draftSnapshot.plan.asset_id)await showSource(draftSnapshot.plan.asset_id);
   renderInspection();
-  if(window.innerWidth<=720)document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'});
+  if(window.innerWidth<=720)document.querySelector('.hand-view').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function updateTransport(state) {
   $('process-seek').max=state.duration;$('process-seek').value=state.time;
@@ -320,7 +359,7 @@ function history() {
 }
 async function refresh(){catalog=await json('/api/catalog');history();}
 function lock(value){
-  busy=value;diy.setBusy(value);$('history').inert=value;$('refresh').disabled=value;
+  busy=value;diy.setBusy(value);directIndicator();$('history').inert=value;$('refresh').disabled=value;
   $('dye-shortcut').disabled=value;
   $('inspect-retry').disabled=value;document.querySelector('.inspect-region-picker').inert=value;
   for(const id of ['selection-tool','brush-size','root-brush-radius','brush-clear','brush-region'])$(id).disabled=value;
@@ -330,7 +369,7 @@ function lock(value){
   renderWorkflow();
 }
 async function run(previewOnly=false) {
-  localBrush?.cancel();
+  handGestures?.cancel();localBrush?.cancel();
   if(mode==='edit'&&$('selection-tool').value!=='region'&&draftSnapshot?.operation.selection?.root_brush===undefined){fail(new Error('请先在头发上涂出局部选区，或切回“旋转／点击分区”后按区域运行。'));return;}
   if(busy)return;busy=true;diy.clearError();let previewLoaded=false;
   try {
@@ -341,7 +380,7 @@ async function run(previewOnly=false) {
     follow=true;$('process-follow').setAttribute('aria-pressed','true');setMode('process');player.pause();
     $('process-waiting').hidden=false;$('job-text').textContent=previewOnly?'正在准备抽样试效果':'正在准备剪烫过程与完整资产计算';
     renderWorkflow();
-    if(window.innerWidth<=720)document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'});
+    if(window.innerWidth<=720)document.querySelector('.hand-view').scrollIntoView({behavior:'smooth',block:'start'});
     const {job_id}=await json(previewOnly?'/api/preview':'/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({asset_id:plan.asset_id,plan})});
     for(;;){
       const job=await json('/api/jobs/'+job_id);$('job-text').textContent=job.message;$('job-percent').textContent=Math.round(100*job.progress)+'%';$('progress').value=job.progress;
@@ -365,8 +404,20 @@ async function run(previewOnly=false) {
 }
 
 diy=new DIYWorkbench(document.querySelector('.controls'),{onRun:run,validateRemote,exportRemote,onDraftChange:draftChanged,onInspect:inspectStep,onColorPreview:operation=>{if(mode==='edit')renderInspection(operation);},onStatus:text=>{resultStatus=text;refreshDisplayState();}});
-$('jump-editor').onclick=()=>document.querySelector('.controls').scrollIntoView({behavior:'smooth',block:'start'});
-$('jump-viewer').onclick=()=>document.querySelector('.workspace').scrollIntoView({behavior:'smooth',block:'start'});
+$('hand-region-slot').append($('inspect-controls'));
+$('hand-direct').onclick=()=>{
+  const toggle=$('hand-direct');
+  if(toggle.disabled)return;
+  const armed=toggle.getAttribute('aria-pressed')!=='true';
+  localBrush?.cancel();$('selection-tool').value='region';syncBrushTool();
+  toggle.setAttribute('aria-pressed',String(armed));
+  if(!armed)$('viewer-help').textContent='点击发丝选区 · 拖动旋转 · 滚轮缩放';
+  directIndicator();
+  reportTool(armed?'在选中的发丝上拖动，松手保存。':'可以继续旋转或缩放模型。');
+  if(armed&&window.innerWidth<=760)document.querySelector('.hand-view').scrollIntoView({block:'start'});
+};
+$('jump-editor').onclick=()=>document.querySelector('.editor-rail').scrollIntoView({behavior:'smooth',block:'start'});
+$('jump-viewer').onclick=()=>document.querySelector('.hand-view').scrollIntoView({behavior:'smooth',block:'start'});
 async function continueResult(){if(busy||!loaded)return;try{await diy.adopt(loaded.plan);await diy.requestEditView();}catch(error){fail(error);}}
 $('use-result-plan').onclick=continueResult;$('workflow-adopt').onclick=continueResult;
 $('workflow-add-cut').onclick=()=>diy.appendStep('cut_plane').catch(fail);
@@ -380,12 +431,17 @@ $('inspect-guides').onchange=()=>renderInspection();$('inspect-highlight').oncha
 $('dye-shortcut').onclick=()=>diy.openDye().catch(fail);
 $('inspect-retry').onclick=()=>{if(busy)return;sourceLoads.delete(draftSnapshot.plan.asset_id);showSource(draftSnapshot.plan.asset_id);};
 $('brush-size').oninput=()=>{$('brush-size-value').textContent=$('brush-size').value+' px';};
-$('selection-tool').onchange=()=>{syncBrushTool();$('viewer-help').textContent=$('selection-tool').value==='region'?'点击发丝选区 · 拖动旋转 · 滚轮缩放':'按住左键涂选 · 右键旋转 · 滚轮缩放';$('brush-feedback').textContent=$('selection-tool').value==='region'?'':$('selection-tool').value==='add'?'用画笔涂过头发，松手保存这一笔。':'涂过已选发束可以减去；未选中的部分不会新增。';};
+$('selection-tool').onchange=()=>{handGestures?.cancel();disarm();syncBrushTool();$('viewer-help').textContent=$('selection-tool').value==='region'?'点击发丝选区 · 拖动旋转 · 滚轮缩放':'按住左键涂选 · 右键旋转 · 滚轮缩放';$('brush-feedback').textContent=$('selection-tool').value==='region'?'':$('selection-tool').value==='add'?'用画笔涂过头发，松手保存这一笔。':'涂过已选发束可以减去；未选中的部分不会新增。';};
 document.querySelectorAll('[data-brush-tool]').forEach(button=>button.onclick=()=>{if(busy)return;localBrush.cancel();$('selection-tool').value=button.dataset.brushTool;$('selection-tool').onchange();});
 $('brush-clear').onclick=()=>{try{localBrush.cancel();diy.clearRootBrush();$('brush-feedback').textContent='局部选区已清空；撤销可以恢复。';}catch(error){fail(error);}};
 $('brush-region').onclick=()=>{try{localBrush.cancel();diy.useRegionSelection();$('selection-tool').value='region';syncBrushTool();$('viewer-help').textContent='点击发丝选区 · 拖动旋转 · 滚轮缩放';$('brush-feedback').textContent='已返回当前区域选择，局部限制已移除。';}catch(error){fail(error);}};
 $('inspect-focus').onclick=()=>{const regions=draftSnapshot?.operation.selection?.regions||['all'];view(regions.length===1&&regions[0]!=='all'?regions[0]:'reset');};
-document.querySelectorAll('[data-inspect-region]').forEach(button=>button.onclick=()=>{try{diy.selectRegion(button.dataset.inspectRegion);}catch(error){fail(error);}});
+document.querySelectorAll('[data-inspect-region]').forEach(button=>button.onclick=event=>{try{diy.selectRegion(button.dataset.inspectRegion,{toggle:event.ctrlKey||event.metaKey});}catch(error){fail(error);}});
+document.querySelector('.inspect-region-picker svg').onclick=event=>{
+  const region=event.target.closest('.map-region')?.dataset.zone;
+  if(!region||busy)return;
+  try{diy.selectRegion(region,{toggle:event.ctrlKey||event.metaKey});}catch(error){fail(error);}
+};
 $('process-play').onclick=()=>{if(!player.process)return;if(player.playing)player.pause();else player.play();};
 $('process-replay').onclick=()=>{if(!player.process)return;setMode('process');player.seek(0);player.play();};
 $('process-seek').oninput=()=>{const seconds=Number($('process-seek').value);player.pause();player.seek(seconds);};
@@ -426,7 +482,8 @@ if(adoptJob&&/^[a-f0-9]{32}$/.test(adoptJob)){
   }catch(error){fail(error);}
 }
 const requestedAsset=new URLSearchParams(location.search).get('asset');
-if(requestedAsset&&catalog.assets.includes(requestedAsset)){
+if(requestedAsset&&catalog?.assets.includes(requestedAsset)){
   await reconstruction.ready;reconstruction.stopPoll();reconstruction.hide();
-  diy.install(catalog,{activeAsset:requestedAsset});await diy.requestEditView();
+  if(diy.activeAsset!==requestedAsset)diy.install(catalog,{activeAsset:requestedAsset});
+  await diy.requestEditView();
 }

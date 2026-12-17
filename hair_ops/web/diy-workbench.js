@@ -30,17 +30,16 @@ export class DIYWorkbench {
     this.sessions=new Map();this.busy=false;this.jsonDirty=false;this.displayed=null;
     container.innerHTML=`<div class="controls-scroll">
       <section class="plan-panel" aria-labelledby="plan-panel-title">
-      <div class="eyebrow">YOUR DESIGN / 自主创作</div><h1 id="plan-panel-title">我的发型方案</h1>
-      <p class="intro">选择头发，安排步骤。每一步都可以单独选区。</p>
+      <h1 id="plan-panel-title">造型方案</h1>
       <label>选择头发<select id="asset" aria-label="头发资产"></select></label>
       <label>选择起始方案<select id="preset" aria-label="手写方案模板"></select></label>
       <p class="hint preset-description" id="preset-description"></p>
       <div class="draft-toolbar"><button id="diy-undo" title="撤销上一次方案修改">撤销</button><button id="diy-redo">重做</button><button id="diy-reset">重置方案</button></div>
       <p class="hint shortcut-hint">离开输入框后：Ctrl / ⌘ + Z 撤销，Ctrl / ⌘ + Shift + Z 重做。</p>
-      <section class="steps-section" aria-labelledby="steps-title"><div class="section-title"><h2 id="steps-title">操作步骤</h2><span id="step-count" class="step-count"></span></div>
+      <div id="hand-region-slot"></div><details class="hand-step-management"><summary>管理步骤</summary><section class="steps-section" aria-labelledby="steps-title"><div class="section-title"><h2 id="steps-title">操作步骤</h2><span id="step-count" class="step-count"></span></div>
       <p class="hint">按顺序作用于同一份头发，可分别设置不同区域。</p><ol id="operation-list" class="operation-list"></ol>
       <div class="step-actions"><button id="step-up" aria-label="将当前步骤上移">↑ 上移</button><button id="step-down" aria-label="将当前步骤下移">↓ 下移</button><button id="step-copy">复制步骤</button><button id="step-delete">删除步骤</button></div>
-      <div class="add-step"><select id="add-type" aria-label="新增操作类型"></select><button id="step-add">＋ 添加步骤</button></div></section>
+      <div class="add-step"><select id="add-type" aria-label="新增操作类型"></select><button id="step-add">＋ 添加步骤</button></div></section></details>
       <details class="plan-library"><summary>保存与导入</summary>
       <details class="saved-plans"><summary>我的方案 · 保存在本机</summary>
       <label>方案名称<input id="saved-name" maxlength="60" placeholder="例如：后区大卷，前侧留长" aria-label="方案名称"></label>
@@ -55,10 +54,10 @@ export class DIYWorkbench {
       </details></section>
       <section class="editor-rail" aria-label="当前步骤参数与生成">
       <div class="parameters-scroll">
-      <div class="eyebrow">STEP SETTINGS / 当前步骤</div>
       <section class="selected-editor" aria-labelledby="edit-step-title"><h2 id="edit-step-title"></h2>
       <button id="inspect-step" class="inspect-step wide-button" type="button">查看这一步的选区</button>
-      <label>这一步做什么<select id="operation-type" aria-label="当前步骤类型"></select></label><div id="operation-editor"></div></section>
+      <div id="hand-host"></div><button id="hand-direct" type="button" aria-pressed="false" disabled>在模型上使用工具</button><p id="hand-feedback" role="status"></p>
+      <details id="hand-parameters"><summary>更多参数</summary><label>这一步做什么<select id="operation-type" aria-label="当前步骤类型"></select></label><div id="operation-editor"></div></details></section>
       </div><div class="controls-actions"><p id="draft-match" class="draft-match" role="status"></p><p id="draft-note" class="draft-note">每次预览或生成都从原始资产开始，执行方案中的全部步骤。</p>
       <button id="preview-button" class="preview-button">预览效果</button><button class="primary" id="run">生成完整发型 <span>→</span></button>
       <div id="job" hidden><div class="job-line"><span id="job-text">准备中</span><span id="job-percent"></span></div><progress id="progress" max="1"></progress></div>
@@ -110,6 +109,7 @@ export class DIYWorkbench {
     if(add||snapshot.operation.type!=='dye')await this.appendStep('dye');
     else await this.requestEditView();
     const scroller=this.container.querySelector('.parameters-scroll'),palette=this.container.querySelector('.dye-color-row');
+    if(palette)this.$('hand-parameters').open=true;
     if(scroller&&palette)scroller.scrollTo({top:scroller.scrollTop+palette.getBoundingClientRect().top-scroller.getBoundingClientRect().top-8,behavior:'auto'});
   }
   clearRootBrush(){this.setRootBrush([]);}
@@ -187,9 +187,10 @@ export class DIYWorkbench {
     for(const selector of ['.steps-section','.selected-editor','.draft-toolbar'])this.container.querySelector(selector).inert=dirty;
     this.$('asset').disabled=dirty;this.$('preset').disabled=dirty;
   }
-  editOperation(changed){
+  editOperation(changed,{redraw=false}={}){
     this.guard();const next=this.plan;next.operations[next.operations.findIndex(op=>op.id===changed.id)]=changed;
     validateDIYPlan(next,this.assets);this.session.history.commit(next);this.clearError();
+    if(redraw){this.render();this.persist();return;}
     // Keep focused fields and list buttons in place during a numeric edit.
     [...this.$('operation-list').children].forEach((row,i)=>{row.querySelector('small').textContent=operationSummary(next.operations[i]);});
     this.$('diy-undo').disabled=!this.session.history.canUndo;this.$('diy-redo').disabled=!this.session.history.canRedo;
@@ -218,9 +219,11 @@ export class DIYWorkbench {
     if(this.busy)throw new Error('已有计算正在进行。');
     if(this.jsonDirty)await this.applyJSON();
     for(const input of this.$('operation-editor').querySelectorAll('input,select'))if(!input.checkValidity()){
-      for(let parent=input.parentElement;parent&&parent!==this.$('operation-editor');parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+      for(let parent=input.parentElement;parent&&parent!==this.container;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
       input.reportValidity();throw new Error('请先修正当前步骤中标出的参数。');
     }
+    const primary=this.$('hand-value');
+    if(primary&&!primary.checkValidity()){primary.reportValidity();throw new Error('请先修正工具参数。');}
     return validateDIYPlan(this.plan,this.assets);
   }
   async adopt(plan){

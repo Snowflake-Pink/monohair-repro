@@ -5,20 +5,19 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="自由编排剪发、烫发与局部染发，在三维空间观察设计的每一步。">
   <title>HAIR LAB / 发型工作台</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="workbench-theme.css">
   <link rel="stylesheet" href="reconstruction.css">
   <link rel="stylesheet" href="restyle.css">
+  <link rel="stylesheet" href="hand-studio.css">
+  <link rel="icon" href="data:,">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
-<body>
+<body class="hand-studio">
 <a class="skip-link" href="#viewport">跳到三维模型</a>
 <header class="lab-header">
-  <a class="brand" href="/">HAIR LAB<span>/</span></a>
-  <div class="header-context"><span>创作空间</span><small>自由剪 · 烫 · 染</small></div>
+  <a class="brand" href="/" aria-label="Hair Lab 首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24C12 24 3 5 17 5M5 27C18 27 9 5 23 5M11 27C24 27 15 5 29 5"/></svg>Hair Lab</a>
+  <div class="header-context">手作造型</div>
   <button id="rebuild-head" class="recon-trigger">重建我的头部</button>
   <a class="home-return" href="lab.html">步骤演示 <span aria-hidden="true">↗</span></a>
   <a class="home-return" href="/">返回首页 <span aria-hidden="true">↗</span></a>
@@ -27,6 +26,7 @@
 <main class="lab-layout">
   <aside class="panel controls" aria-label="发型方案编辑"><p class="hint">正在准备编辑器…</p></aside>
   <section class="workspace" aria-label="模型与结果">
+    <div class="hand-view">
     <div class="workspace-toolbar">
       <div class="toolbar-tabs">
         <div class="tabs" aria-label="工作台视图"><button id="mode-edit" class="active" aria-pressed="true">编辑发型</button><button id="mode-process" disabled>过程动画</button><button id="mode-compare" disabled>前后对比</button></div>
@@ -34,7 +34,6 @@
       </div>
     </div>
     <div class="model-stage">
-      <div class="stage-title" aria-hidden="true"><span>HAIR / STUDIO</span><span>360°</span></div>
       <div class="viewport edit-mode" id="viewport" tabindex="-1">
         <div id="brush-cursor" hidden aria-hidden="true"></div>
         <div id="inspect-caption"><span class="eyebrow" id="inspect-asset">原始头发 · DIY 参考</span><b id="inspect-title">正在载入原始模型</b><p id="inspect-selection-count"></p></div>
@@ -50,17 +49,41 @@
       </div>
       <div class="view-dock"><span class="view-dock-label">观察角度</span><div class="views"><button data-view="front">正面</button><button data-view="back">背面</button><button data-view="side">侧面</button><button data-view="detail">发丝特写</button><button data-view="reset">重置视角</button></div></div>
     </div>
+    </div>
     <section id="inspect-controls" class="inspect-controls" aria-label="选择与画笔">
-      <div class="tool-section-heading"><h2>选择要改变的头发</h2><span>SELECTION</span></div>
+      <div class="tool-section-heading"><h2>选取发区</h2></div>
+
+      <div class="inspect-toolbar">
+        <div class="inspect-region-picker" role="group" aria-label="选择区域">
+          <svg viewBox="0 0 240 262" aria-hidden="true">
+            <defs>
+              <pattern id="hand-grain" width="4.8" height="262" patternUnits="userSpaceOnUse"><path d="M2 0q-3 59 0 128t-1 134" fill="none" stroke="currentColor" stroke-opacity=".29" stroke-width=".55"/></pattern>
+              <path id="area-front" d="M48 81C64 16 176 16 192 81Q120 67 48 81Z"/>
+              <path id="area-left" d="M48 81Q62 78 76 77Q61 135 73 183Q58 185 52 191C31 163 30 120 48 81Z"/>
+              <path id="area-right" d="M192 81Q178 78 164 77Q179 135 167 183Q182 185 188 191C209 163 210 120 192 81Z"/>
+              <path id="area-all" d="M76 77Q120 70 164 77Q179 135 167 183Q120 176 73 183Q61 135 76 77Z"/>
+              <path id="area-back" d="M52 191Q120 166 188 191C167 247 73 247 52 191Z"/>
+            </defs>
+            <path class="map-contour" d="M108 33Q116 29 117 19Q120 12 123 19Q124 29 132 33M34 113C18 101 25 158 38 150M206 113C222 101 215 158 202 150"/>
+            <g class="map-region" data-zone="front"><use href="#area-front"/><use href="#area-front"/></g>
+            <g class="map-region" data-zone="left"><use href="#area-left"/><use href="#area-left"/></g>
+            <g class="map-region" data-zone="all"><use href="#area-all"/><use href="#area-all"/></g>
+            <g class="map-region" data-zone="right"><use href="#area-right"/><use href="#area-right"/></g>
+            <g class="map-region" data-zone="back"><use href="#area-back"/><use href="#area-back"/></g>
+          </svg>
+          <button data-inspect-region="front">前区</button><button data-inspect-region="left">左区</button><button data-inspect-region="all">整顶</button><button data-inspect-region="right">右区</button><button data-inspect-region="back">后区</button>
+        </div>
+        <button id="inspect-focus">对准选区</button>
+      </div>
+      <details class="local-brush-panel"><summary>画笔与选区管理</summary>
       <div id="quick-brush-tools" class="quick-brush-tools" role="group" aria-label="选区工具"><button data-brush-tool="region" aria-pressed="true">浏览 / 旋转</button><button data-brush-tool="add">＋ 涂选头发</button><button data-brush-tool="subtract">− 擦除选区</button><button id="dye-shortcut" class="dye-shortcut" title="沿用选区添加染发；已选中染发步骤时打开调色盘">染发调色盘 ↗</button></div>
-      <div class="inspect-toolbar"><div class="inspect-region-picker" role="group" aria-label="选择区域"><button data-inspect-region="all">整顶</button><button data-inspect-region="front">前区</button><button data-inspect-region="back">后区</button><button data-inspect-region="left">左区</button><button data-inspect-region="right">右区</button></div><button id="inspect-focus">对准选区</button></div>
-      <details class="local-brush-panel"><summary>画笔设置与选区管理</summary><div class="brush-fields">
+      <div class="brush-fields">
         <label>鼠标操作<select id="selection-tool" aria-label="选区工具"><option value="region">旋转／点击分区</option><option value="add">画笔添加</option><option value="subtract">画笔减去</option></select></label>
         <label>画笔大小 <output id="brush-size-value">24 px</output><input id="brush-size" aria-label="画笔大小" type="range" min="12" max="100" value="24" step="2"></label>
         <label>发束范围<select id="root-brush-radius" aria-label="局部发束范围"><option value="3">小束 · 3 mm</option><option value="6" selected>中束 · 6 mm</option><option value="10">大束 · 10 mm</option><option value="15">更大 · 15 mm</option></select></label>
       </div><div class="brush-actions"><button id="brush-clear" disabled>清空局部选区</button><button id="brush-region" disabled>返回区域选择</button></div><p class="hint">画笔模式：左键涂选，右键旋转，滚轮缩放。每笔可撤销，Esc 取消本笔；局部发束仍受区域限制。</p></details>
       <p id="local-selection-status" role="status"></p><p id="brush-feedback" role="status"></p>
-      <div class="inspect-options"><label><input id="inspect-highlight" type="checkbox">选区高亮</label><label><input id="inspect-guides" type="checkbox">参考线 / 作用段</label><button id="inspect-retry">重新载入参考</button></div>
+      <div class="inspect-options"><label><input id="inspect-highlight" type="checkbox">选区高亮</label><label><input id="inspect-guides" type="checkbox" checked>参考线 / 作用段</label><button id="inspect-retry">重新载入参考</button></div>
       <details class="selection-help"><summary>选区说明</summary><p id="inspect-description">高亮表示本步骤选中的发丝。</p><p id="inspect-reference-note"></p><p class="hint">分区按原始发根固定，左右沿模型坐标；数量仅统计显示样本。Ctrl / ⌘ 点击发丝可多选区域。</p></details>
       <p id="source-error" class="error" role="alert" hidden></p>
     </section>
