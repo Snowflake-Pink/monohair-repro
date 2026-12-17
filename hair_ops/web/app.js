@@ -24,7 +24,8 @@ let resultStatus='尚未预览当前方案',sourceQueue=Promise.resolve();
 const sourceLoads=new Map();
 let detailSize={width:230,height:180};
 let localBrush,brushLocked=false,brushLockState;
-let workflowKey='',handGestures;
+let workflowKey='',handGestures,stepTransition;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const reportTool=(message,failed=false)=>{
   $('hand-feedback').textContent=message;$('hand-feedback').classList.toggle('brush-error',failed);
 };
@@ -36,7 +37,10 @@ function directIndicator(){
   const armed=toggle.getAttribute('aria-pressed')==='true';
   renderer?.domElement.classList.toggle('hand-armed',armed);
   toggle.textContent=armed?'返回旋转模型':'在模型上使用'+(op?toolName(op):'工具');
-  if(armed)$('viewer-help').textContent='在选中的发丝上拖动　·　Esc 取消本次操作';
+  if(mode==='edit'){
+    $('viewer-help').textContent=armed?'在选中的发丝上拖动 · Esc 取消本次操作':
+      $('selection-tool').value==='region'?'拖动旋转 · 滚轮缩放':'左键涂选 · 右键旋转 · 滚轮缩放';
+  }
 }
 function disarm(){
   $('hand-direct').setAttribute('aria-pressed','false');directIndicator();
@@ -157,6 +161,7 @@ function fittedDistance(){
 function setMode(next) {
   if(next!=='edit'){handGestures?.cancel();localBrush?.cancel();$('selection-tool').value='region';controls.mouseButtons.RIGHT=THREE.MOUSE.PAN;$('brush-cursor').hidden=true;renderer.domElement.classList.remove('brush-active');}
   if(next!=='process')player.pause();
+  if(next!=='edit')stepTransition?.cancel();
   mode=next;document.body.classList.toggle('is-editing',next==='edit');
   for(const key of ['edit','process','compare']){$('mode-'+key).classList.toggle('active',next===key);$('mode-'+key).setAttribute('aria-pressed',String(next===key));}
   $('viewport').classList.toggle('process-mode',next==='process');$('viewport').classList.toggle('edit-mode',next==='edit');
@@ -279,10 +284,21 @@ async function showSource(assetId){
 }
 function draftChanged(snapshot){
   handGestures?.cancel();localBrush?.cancel();
-  const sameStep=draftSnapshot?.operation.id===snapshot.operation.id&&!snapshot.assetChanged&&draftSnapshot?.operation.type===snapshot.operation.type;
+  const previous=draftSnapshot;
+  const sameStep=previous?.operation.id===snapshot.operation.id&&!snapshot.assetChanged&&previous?.operation.type===snapshot.operation.type;
   draftSnapshot=snapshot;
   if(!sameStep){disarm();reportTool('');}
   renderInstrument($('hand-host'),{operation:snapshot.operation,diy,report:reportTool});
+  if(!sameStep){
+    stepTransition?.cancel();
+    if(previous&&!snapshot.assetChanged&&mode==='edit'&&!reducedMotion.matches){
+      const offset=snapshot.selectedIndex<previous.selectedIndex?-5:5;
+      stepTransition=document.querySelector('.selected-editor').animate(
+        [{opacity:.55,transform:`translateY(${offset}px)`},{opacity:1,transform:'translateY(0)'}],
+        {duration:160,easing:'cubic-bezier(.23,1,.32,1)'}
+      );
+    }
+  }
   directIndicator();
   if(snapshot.assetChanged){setMode('edit');showSource(snapshot.plan.asset_id);}
   else renderInspection();

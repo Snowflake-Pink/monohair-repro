@@ -86,19 +86,19 @@ export class DIYInspector {
         }
       }
     }
-    this.highlight=lines(points,indices,dye?0xffffff:0x809473,.95,dye?colors.array:undefined,this.fibers);this.highlight.visible=showSelection;this.root.add(this.highlight);
+    this.highlight=lines(points,indices,dye?0xffffff:0x91e6c6,.95,dye?colors.array:undefined,this.fibers);this.highlight.visible=showSelection;this.root.add(this.highlight);
     this.base.material.opacity=dye?.9:showSelection?.25:.8;
     const plane=referencePlane(operation,d.nose_z_m);
     if(plane) {
       const normal=new THREE.Vector3(...plane.normal),anchor=new THREE.Vector3(...plane.point);
       const center=this.center.clone().addScaledVector(normal,anchor.clone().sub(this.center).dot(normal));
       const size=Math.max(.2,this.bounds.getSize(new THREE.Vector3()).length()*.8);
-      const geometry=new THREE.PlaneGeometry(size,size),surface=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0xa5734b,transparent:true,opacity:.1,side:THREE.DoubleSide,depthWrite:false}));
+      const geometry=new THREE.PlaneGeometry(size,size),surface=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:0x8ae1c8,transparent:true,opacity:.1,side:THREE.DoubleSide,depthWrite:false}));
       surface.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);surface.position.copy(center);
-      const edge=new THREE.LineSegments(new THREE.EdgesGeometry(geometry),new THREE.LineBasicMaterial({color:0x815737,transparent:true,opacity:.8}));surface.add(edge);this.guides.add(surface);
+      const edge=new THREE.LineSegments(new THREE.EdgesGeometry(geometry),new THREE.LineBasicMaterial({color:0x9df1d5,transparent:true,opacity:.8}));surface.add(edge);this.guides.add(surface);
     }
-    if(markers.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(markers,3));this.guides.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xb1794b,size:.0035,sizeAttenuation:true,depthWrite:false})));}
-    if(zoneLines.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(zoneLines,3));this.guides.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xb1794b,transparent:true,opacity:.95,depthWrite:false})));}
+    if(markers.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(markers,3));this.guides.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffd09a,size:.0035,sizeAttenuation:true,depthWrite:false})));}
+    if(zoneLines.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(zoneLines,3));this.guides.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffd09a,transparent:true,opacity:.95,depthWrite:false})));}
     this.guides.visible=showGuides;
     let hint=operation.type==='cut_plane'?'半透明平面是参考剪线；实际剪口在预览后计算。':operation.type==='cut_lifted'?'平面是提拉引导面，提起后的实际剪口请看过程预览。':operation.type==='cut_length'?'橙点是原始发丝上的保留弧长参考；发尾变化将在执行时计算。':operation.type==='perm'?'橙色段是原始发丝上的作用区间；卷曲与过渡请看过程预览。':'高亮是候选区域；实际随机打薄数量在执行时确定。';
     if(operation.guide?.type==='stationary')hint='使用固定引导点；提拉和实际剪口请看过程预览。';

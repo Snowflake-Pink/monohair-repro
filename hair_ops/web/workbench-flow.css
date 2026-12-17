@@ -38,7 +38,7 @@
   padding:6px;
   border:1px solid var(--line);
   background:var(--card);
-  box-shadow:0 8px 16px #372b1512;
+  box-shadow:0 8px 16px #25314312;
 }
 .hand-studio .studio-menu>div :is(button,a) {
   display:block;
@@ -52,7 +52,7 @@
   font-size:13px;
   text-decoration:none;
 }
-.hand-studio .studio-menu>div :is(button,a):hover {background:#e8e2d3;color:var(--ink)}
+.hand-studio .studio-menu>div :is(button,a):hover {background:#e3e6ea;color:var(--ink)}
 
 .hand-studio .lab-layout {
   grid-template-columns:minmax(165px,.72fr) minmax(320px,2.8fr) minmax(250px,1.07fr);
@@ -97,12 +97,12 @@
 }
 .hand-studio .workflow-steps button[aria-current=step] {
   color:var(--ink);
-  background:#69743f0e;
+  background:#44618c14;
   border:0;
-  border-bottom:2px solid var(--olive);
+  border-bottom:2px solid var(--control);
 }
 .hand-studio .workflow-steps .hand-index {font-size:20px;min-width:1.4ch}
-.hand-studio .workflow-steps .is-confirmed .hand-index {font:14px -apple-system,sans-serif;color:var(--olive)}
+.hand-studio .workflow-steps .is-confirmed .hand-index {font:14px -apple-system,sans-serif;color:var(--control)}
 .hand-studio #manage-steps {flex:0 0 auto}
 .hand-studio .studio-quiet {
   width:auto;
@@ -113,7 +113,7 @@
   color:var(--muted);
   font-size:12px;
 }
-.hand-studio .studio-quiet:not(:disabled):hover {background:#75603b15;color:var(--ink)}
+.hand-studio .studio-quiet:not(:disabled):hover {background:#45587215;color:var(--ink)}
 
 .hand-studio #inspect-controls {
   border:0;
@@ -162,9 +162,9 @@
   margin:0;
   padding:3px 9px;
   font-size:12px;
-  background:#f8f4e9e8;
+  background:#f7f8fae8;
 }
-.hand-studio #inspect-caption {background:#f6f1e4a0;max-width:69%}
+.hand-studio #inspect-caption {background:#f4f6f8a0;max-width:69%}
 .hand-studio #inspect-caption>b {font-size:15px}
 .hand-studio #inspect-caption .eyebrow {display:none}
 .hand-studio #inspect-selection-count {margin:3px 0 0}
@@ -186,18 +186,18 @@
   border-top:0;
 }
 .hand-studio .controls-actions #finish-step,.hand-studio #result-actions #run,.hand-studio #show-result.result-primary {
-  background:var(--olive);
-  border:1px solid var(--olive);
-  color:#fff9ec;
+  background:var(--control);
+  border:1px solid var(--control);
+  color:#fff;
   min-height:47px;
   width:100%;
   margin:0;
-  font:600 16px var(--song);
+  font-size:16px;
   letter-spacing:.06em;
 }
-.hand-studio .controls-actions #finish-step:hover,.hand-studio #result-actions #run:hover {background:#495943;color:white}
+.hand-studio .controls-actions #finish-step:hover,.hand-studio #result-actions #run:hover {background:#424851;color:white}
 .hand-studio #preview-button {justify-self:center}
-.hand-studio #result-actions h2 {font:600 22px var(--song);margin:3px 0 10px}
+.hand-studio #result-actions h2 {font-size:22px;margin:3px 0 10px}
 .hand-studio #result-actions #show-result:not(.result-primary) {margin:7px 0 0}
 .hand-studio #job:not([hidden]) {padding:5px 0}
 .hand-studio #job:not([hidden]) progress {height:6px}
@@ -216,7 +216,7 @@
   flex-wrap:nowrap;
   gap:8px;
 }
-.hand-studio #process-controls #process-play {font-size:12px;min-height:33px;padding:4px 11px;background:var(--olive);color:#fff9ec}
+.hand-studio #process-controls #process-play {font-size:12px;min-height:33px;padding:4px 11px;background:var(--control);color:#fff}
 .hand-studio #process-time {font-size:11px;white-space:nowrap;color:var(--muted)}
 .hand-studio #process-seek {flex:1 1 auto;min-width:32px;margin:0;height:26px}
 .hand-studio .playback-options summary {min-height:0;padding:3px 0;font-size:11px}
@@ -227,15 +227,15 @@
   width:min(520px,calc(100vw - 32px));
   max-height:min(790px,calc(100dvh - 44px));
   padding:0;
-  background:var(--paper);
-  border:1px solid #9d8a6b;
+  background:var(--card);
+  border:1px solid #b5bdc9;
   border-radius:4px;
   color:var(--ink);
-  box-shadow:0 18px 65px #342b2248;
+  box-shadow:0 18px 65px #222a3648;
   overflow:auto;
 }
 .hand-studio dialog.studio-wide {width:min(905px,calc(100vw - 32px))}
-.studio-dialog::backdrop {background:#29261968;backdrop-filter:blur(3px)}
+.studio-dialog::backdrop {background:#222a3668;backdrop-filter:blur(3px)}
 .studio-dialog .dialog-heading {
   position:sticky;
   z-index:3;
@@ -246,9 +246,9 @@
   gap:10px;
   padding:11px 18px;
   border-bottom:1px solid var(--line);
-  background:var(--paper);
+  background:var(--card);
 }
-.studio-dialog .dialog-heading h2 {margin:0;font:600 20px var(--song)}
+.studio-dialog .dialog-heading h2 {margin:0;font-size:20px}
 .studio-dialog .dialog-heading button {min-height:31px;padding:4px 10px}
 .studio-dialog .dialog-content {padding:16px 18px 20px}
 .studio-dialog .dialog-content>label:first-child {margin-top:0}
@@ -316,4 +316,33 @@
   .hand-studio .selected-editor h2 {margin:2px 0 5px;font-size:18px}
   .hand-studio #hand-parameters {margin-top:7px}
   .hand-studio .controls-actions {margin:0;padding-top:6px}
+}
+
+/* Original workbench surfaces with the shared step editor. */
+.hand-studio .plan-panel,
+.hand-studio .editor-rail {
+  background:var(--card);
+  border:0;
+  padding:16px;
+}
+.hand-studio .plan-panel {clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}
+.hand-studio .editor-rail {clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+.hand-studio .workflow-bar {background:#fff9;border-bottom-color:#cad0d9}
+.hand-studio .workflow-steps button[aria-current=step] {background:#e6e9ef}
+.hand-studio #hand-instrument {height:85px}
+.hand-studio .workflow-steps .hand-index {font:500 12px "IBM Plex Mono",monospace}
+.hand-studio #finish-step {font-weight:600;letter-spacing:0}
+.hand-studio #edit-step-title:focus:not(:focus-visible) {outline:none}
+@media(max-width:780px) {
+  .hand-studio .plan-panel,.hand-studio .editor-rail {padding:10px 12px;clip-path:none}
+  .hand-studio #hand-instrument {height:66px}
+  .hand-studio #hand-value {font-size:36px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .hand-studio :is(#finish-step,#hand-less,#hand-more,#hand-direct) {
+    transition:background-color .16s,transform .14s var(--workbench-ease);
+  }
+  .hand-studio :is(#finish-step,#hand-less,#hand-more):not(:disabled):active {
+    transform:translateY(1px) scale(.98);
+  }
 }

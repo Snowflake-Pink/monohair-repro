@@ -17,8 +17,8 @@
 <body class="hand-studio">
 <a class="skip-link" href="#viewport">跳到三维模型</a>
 <header class="lab-header">
-  <a class="brand" href="/" aria-label="Hair Lab 首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 24C12 24 3 5 17 5M5 27C18 27 9 5 23 5M11 27C24 27 15 5 29 5"/></svg>Hair Lab</a>
-  <div class="header-context">手作造型</div>
+  <a class="brand" href="/" aria-label="Hair Lab 首页">HAIR LAB<span>/</span></a>
+  <div class="header-context">发型工作台</div>
   <div class="studio-header-actions">
     <div id="hand-history-slot"></div>
     <button type="button" data-open-dialog="plan-dialog">方案</button>
@@ -67,7 +67,6 @@
         <div class="inspect-region-picker" role="group" aria-label="选择区域">
           <svg viewBox="0 0 240 262" aria-hidden="true">
             <defs>
-              <pattern id="hand-grain" width="4.8" height="262" patternUnits="userSpaceOnUse"><path d="M2 0q-3 59 0 128t-1 134" fill="none" stroke="currentColor" stroke-opacity=".29" stroke-width=".55"/></pattern>
               <path id="area-front" d="M48 81C64 16 176 16 192 81Q120 67 48 81Z"/>
               <path id="area-left" d="M48 81Q62 78 76 77Q61 135 73 183Q58 185 52 191C31 163 30 120 48 81Z"/>
               <path id="area-right" d="M192 81Q178 78 164 77Q179 135 167 183Q182 185 188 191C209 163 210 120 192 81Z"/>
@@ -75,11 +74,11 @@
               <path id="area-back" d="M52 191Q120 166 188 191C167 247 73 247 52 191Z"/>
             </defs>
             <path class="map-contour" d="M108 33Q116 29 117 19Q120 12 123 19Q124 29 132 33M34 113C18 101 25 158 38 150M206 113C222 101 215 158 202 150"/>
-            <g class="map-region" data-zone="front"><use href="#area-front"/><use href="#area-front"/></g>
-            <g class="map-region" data-zone="left"><use href="#area-left"/><use href="#area-left"/></g>
-            <g class="map-region" data-zone="all"><use href="#area-all"/><use href="#area-all"/></g>
-            <g class="map-region" data-zone="right"><use href="#area-right"/><use href="#area-right"/></g>
-            <g class="map-region" data-zone="back"><use href="#area-back"/><use href="#area-back"/></g>
+            <g class="map-region" data-zone="front"><use href="#area-front"/></g>
+            <g class="map-region" data-zone="left"><use href="#area-left"/></g>
+            <g class="map-region" data-zone="all"><use href="#area-all"/></g>
+            <g class="map-region" data-zone="right"><use href="#area-right"/></g>
+            <g class="map-region" data-zone="back"><use href="#area-back"/></g>
           </svg>
           <button data-inspect-region="front">前区</button><button data-inspect-region="left">左区</button><button data-inspect-region="all">整顶</button><button data-inspect-region="right">右区</button><button data-inspect-region="back">后区</button>
         </div>
