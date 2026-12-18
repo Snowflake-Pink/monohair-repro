@@ -41,6 +41,9 @@ const sourceLoads = new Map();
 const densityInput = $('hair-density');
 const densityPresets = document.querySelectorAll('[data-hair-density]');
 let hairDensity = densityInput.valueAsNumber;
+let interactiveDensityOverride = null;
+let restoreDensityTimer = 0;
+let interactivePixelRatio = null;
 let detailSize = { width: 230, height: 180 };
 let localBrush, brushLocked = false, brushLockState;
 let toastTimer = null;
@@ -250,7 +253,7 @@ function renderViewport() {
 }
 
 function initViewer() {
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
@@ -265,11 +268,13 @@ function initViewer() {
   controls.addEventListener('change', invalidateViewport);
   renderer.domElement.addEventListener('webglcontextrestored', invalidateViewport);
   controls.addEventListener('start', () => {
+    beginInteractiveQuality();
     if (mode === 'process') {
       follow = false;
       $('process-follow').setAttribute('aria-pressed', 'false');
     }
   });
+  controls.addEventListener('end', scheduleQualityRestore);
 
   scenes = [new THREE.Scene(), new THREE.Scene()];
   editScene = new THREE.Scene();
@@ -346,14 +351,16 @@ function initViewer() {
     toolSeg?.tick(clampedDt);
     poseSeg?.tick(clampedDt);
     const isLight = document.documentElement.dataset.theme === 'light';
-    glassOptics.renderAllPanels(renderer.domElement, isLight, dragManager?.tiltX || 0, dragManager?.tiltY || 0, viewportFrame);
+    glassOptics.renderAllPanels(renderer.domElement, isLight, dragManager?.tiltX || 0, dragManager?.tiltY || 0, viewportFrame, now);
   });
 
   let pointerStart;
   renderer.domElement.addEventListener('pointerdown', event => {
+    beginInteractiveQuality();
     pointerStart = { x: event.clientX, y: event.clientY };
   });
   renderer.domElement.addEventListener('pointerup', event => {
+    scheduleQualityRestore();
     if (
       mode !== 'edit'
       || busy
@@ -377,6 +384,7 @@ function initViewer() {
       }
     }
   });
+  renderer.domElement.addEventListener('pointercancel', scheduleQualityRestore);
 
   localBrush = new LocalBrush(renderer.domElement, {
     tool: $('selection-tool'),
@@ -477,6 +485,52 @@ function updateComparisonDensity() {
   }
 }
 
+function effectiveHairDensity() {
+  return interactiveDensityOverride ?? hairDensity;
+}
+
+function applyEffectiveHairDensity() {
+  const value = effectiveHairDensity();
+  inspector?.setDensity(value);
+  player?.setDensity(value);
+  updateComparisonDensity();
+  updateSampleNote();
+  invalidateViewport();
+}
+
+function beginInteractiveQuality() {
+  if (restoreDensityTimer) {
+    clearTimeout(restoreDensityTimer);
+    restoreDensityTimer = 0;
+  }
+  if (hairDensity <= 45 || interactiveDensityOverride !== null) return;
+  interactiveDensityOverride = Math.min(hairDensity, 32);
+  setInteractivePixelRatio(true);
+  applyEffectiveHairDensity();
+}
+
+function scheduleQualityRestore() {
+  if (interactiveDensityOverride === null) return;
+  clearTimeout(restoreDensityTimer);
+  restoreDensityTimer = setTimeout(() => {
+    restoreDensityTimer = 0;
+    interactiveDensityOverride = null;
+    setInteractivePixelRatio(false);
+    applyEffectiveHairDensity();
+  }, 220);
+}
+
+function setInteractivePixelRatio(active) {
+  if (!renderer) return;
+  const next = active ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+  if (interactivePixelRatio === next) return;
+  interactivePixelRatio = next;
+  renderer.setPixelRatio(next);
+  const rect = $('viewport').getBoundingClientRect();
+  renderer.setSize(rect.width, rect.height, false);
+  invalidateViewport();
+}
+
 function updateSampleNote() {
   const d = (mode === 'edit' ? sourceData : loaded)?.descriptor;
   $('sample-note').textContent = d
@@ -492,11 +546,7 @@ function setHairDensity(value) {
   for (const button of densityPresets) {
     button.setAttribute('aria-pressed', String(Number(button.dataset.hairDensity) === hairDensity));
   }
-  inspector?.setDensity(hairDensity);
-  player?.setDensity(hairDensity);
-  updateComparisonDensity();
-  updateSampleNote();
-  invalidateViewport();
+  applyEffectiveHairDensity();
 }
 densityInput.addEventListener('input', () => setHairDensity(densityInput.valueAsNumber));
 for (const button of densityPresets) {
@@ -759,6 +809,7 @@ async function inspectStep() {
 
 function updateTransport(state) {
   if (mode === 'process') invalidateViewport();
+  if (!state.playing) scheduleQualityRestore();
   $('process-seek').max = state.duration;
   $('process-seek').value = state.time;
   $('process-time').textContent = `${state.time.toFixed(1)} / ${state.duration.toFixed(1)} s`;
@@ -1270,19 +1321,24 @@ $('inspect-focus').onclick = () => {
 };
 $('process-play').onclick = () => {
   if (!player.process) return;
+  beginInteractiveQuality();
   if (player.playing) player.pause();
   else player.play();
+  if (!player.playing) scheduleQualityRestore();
 };
 $('process-replay').onclick = () => {
   if (!player.process) return;
+  beginInteractiveQuality();
   setMode('process');
   player.seek(0);
   player.play();
 };
 $('process-seek').oninput = () => {
+  beginInteractiveQuality();
   const seconds = Number($('process-seek').value);
   player.pause();
   player.seek(seconds);
+  scheduleQualityRestore();
 };
 $('process-speed').onchange = () => { player.speed = Number($('process-speed').value); };
 $('process-follow').onclick = () => {

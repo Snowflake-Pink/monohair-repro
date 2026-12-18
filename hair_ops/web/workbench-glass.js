@@ -12,6 +12,10 @@ export class LiquidGlassOptics {
     this.lutCache = new Map();
     this.scale = 0.5;
     this.glintBound = false;
+    this.lastPanelFrame = -1;
+    this.lastTiltX = 0;
+    this.lastTiltY = 0;
+    this.lastRenderTime = -Infinity;
   }
 
   initPointerGlint() {
@@ -111,8 +115,14 @@ export class LiquidGlassOptics {
     ctx.fillStyle = orb2; ctx.fillRect(0, 0, sw, sh);
   }
 
-  renderAllPanels(webglCanvas, isLight, tiltX = 0, tiltY = 0, viewportFrame) {
+  renderAllPanels(webglCanvas, isLight, tiltX = 0, tiltY = 0, viewportFrame, now = 0) {
     if (document.hidden || !webglCanvas || !this.sampleCtx || document.body.classList.contains('recon-open')) return;
+    if (viewportFrame === this.lastPanelFrame && Math.abs(tiltX - this.lastTiltX) < 0.001 && Math.abs(tiltY - this.lastTiltY) < 0.001) return;
+    if (now - this.lastRenderTime < 33) return;
+    this.lastRenderTime = now;
+    this.lastPanelFrame = viewportFrame;
+    this.lastTiltX = tiltX;
+    this.lastTiltY = tiltY;
     const vw = window.innerWidth, vh = window.innerHeight;
     if (vw < 10 || vh < 10) return;
     const s = this.scale;
