@@ -8,6 +8,8 @@ import { DIYInspector } from './diy-inspector.js';
 import { OP_LABELS } from './diy-core.mjs';
 import { LocalBrush } from './diy-local-brush.js';
 import { stageColors, pointColors } from './hair-color.mjs';
+import { fiberAttributes, strandDisplayOrder, strandLineIndices, strandsForDensity } from './strand-render-core.mjs';
+import { strandMaterial } from './strand-material.js';
 import { ReconstructionFlow } from './reconstruction.js';
 import { completedAsset, reviewEditorDirection } from './reconstruction-core.mjs';
 import { RestylePanel } from './restyle-panel.js';
@@ -36,6 +38,9 @@ let catalog, loaded, stageIndex = 0, pose = 'rest', loadGeneration = 0, diy;
 let mode = 'edit', player, follow = true, busy = false, lastTime = 0, inspector, editScene, sourceData, draftSnapshot;
 let resultStatus = '尚未预览当前方案', sourceQueue = Promise.resolve();
 const sourceLoads = new Map();
+const densityInput = $('hair-density');
+const densityPresets = document.querySelectorAll('[data-hair-density]');
+let hairDensity = densityInput.valueAsNumber;
 let detailSize = { width: 230, height: 180 };
 let localBrush, brushLocked = false, brushLockState;
 let toastTimer = null;
@@ -215,9 +220,38 @@ function openMobileSheet(panel, trigger) {
 
 /* ---------------- Three.js Viewer ---------------- */
 let renderer, camera, controls, scenes, hairObjects = [], target, radius;
+let viewportDirty = true, viewportFrame = 0;
+function invalidateViewport() { viewportDirty = true; }
+
+function renderViewport() {
+  viewportDirty = false;
+  renderer.setScissorTest(false);
+  renderer.clear();
+  renderer.setScissorTest(true);
+  const w = renderer.domElement.clientWidth;
+  const h = renderer.domElement.clientHeight;
+  const split = mode === 'compare';
+  const width = split ? w / 2 : w;
+  camera.aspect = width / Math.max(1, h);
+  camera.updateProjectionMatrix();
+  const render = (scene, x) => {
+    renderer.setViewport(x, 0, width, h);
+    renderer.setScissor(x, 0, width, h);
+    renderer.render(scene, camera);
+  };
+  if (split) {
+    render(scenes[0], 0);
+    render(scenes[1], width);
+  } else {
+    render(mode === 'edit' ? editScene : scenes[1], 0);
+    if (mode === 'process') player.renderDetail(renderer, w, h, detailSize);
+  }
+  viewportFrame++;
+}
+
 function initViewer() {
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(2);
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
   $('viewport').prepend(renderer.domElement);
@@ -228,6 +262,8 @@ function initViewer() {
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
+  controls.addEventListener('change', invalidateViewport);
+  renderer.domElement.addEventListener('webglcontextrestored', invalidateViewport);
   controls.addEventListener('start', () => {
     if (mode === 'process') {
       follow = false;
@@ -246,12 +282,15 @@ function initViewer() {
     light.layers.enable(1);
     scene.add(light);
   }
-  inspector = new DIYInspector(editScene);
+  inspector = new DIYInspector(editScene, invalidateViewport);
   player = new ProcessPlayer(scenes[1], updateTransport);
+  inspector.setDensity(hairDensity);
+  player.setDensity(hairDensity);
 
   new ResizeObserver(() => {
     const rect = $('viewport').getBoundingClientRect();
     renderer.setSize(rect.width, rect.height, false);
+    invalidateViewport();
     if (target) {
       const direction = camera.position.clone().sub(controls.target).normalize();
       camera.position.copy(controls.target).addScaledVector(direction, fittedDistance());
@@ -263,7 +302,10 @@ function initViewer() {
 
   new ResizeObserver(entries => {
     const box = entries[0].contentRect;
-    if (box.width > 0 && box.height > 0) detailSize = { width: box.width, height: box.height };
+    if (box.width > 0 && box.height > 0) {
+      detailSize = { width: box.width, height: box.height };
+      invalidateViewport();
+    }
   }).observe($('process-detail'));
 
   renderer.setAnimationLoop(now => {
@@ -295,30 +337,7 @@ function initViewer() {
       );
     }
     if (!brushLocked) controls.update();
-    renderer.setScissorTest(false);
-    renderer.clear();
-    renderer.setScissorTest(true);
-    const w = renderer.domElement.clientWidth;
-    const h = renderer.domElement.clientHeight;
-    const half = w / 2;
-    camera.aspect = (mode === 'compare' ? half : w) / h;
-    camera.updateProjectionMatrix();
-    if (mode === 'edit') {
-      renderer.setViewport(0, 0, w, h);
-      renderer.setScissor(0, 0, w, h);
-      renderer.render(editScene, camera);
-    } else if (mode === 'process') {
-      renderer.setViewport(0, 0, w, h);
-      renderer.setScissor(0, 0, w, h);
-      renderer.render(scenes[1], camera);
-      player.renderDetail(renderer, w, h, detailSize);
-    } else {
-      for (let i = 0; i < 2; i++) {
-        renderer.setViewport(i * half, 0, half, h);
-        renderer.setScissor(i * half, 0, half, h);
-        renderer.render(scenes[i], camera);
-      }
-    }
+    if (viewportDirty) renderViewport();
 
     // Drive iOS 26 Liquid Glass spring droplets & live WebGL background refraction
     const clampedDt = Math.min(dt || 0.016, 0.05);
@@ -327,7 +346,7 @@ function initViewer() {
     toolSeg?.tick(clampedDt);
     poseSeg?.tick(clampedDt);
     const isLight = document.documentElement.dataset.theme === 'light';
-    glassOptics.renderAllPanels(renderer.domElement, isLight, dragManager?.tiltX || 0, dragManager?.tiltY || 0);
+    glassOptics.renderAllPanels(renderer.domElement, isLight, dragManager?.tiltX || 0, dragManager?.tiltY || 0, viewportFrame);
   });
 
   let pointerStart;
@@ -435,34 +454,73 @@ function parseArrays(descriptor, buffer) {
   return result;
 }
 
-function curves(points, offsets, color, colors) {
-  const indices = [];
-  for (let i = 0; i < offsets.length - 1; i++) {
-    for (let j = offsets[i]; j < offsets[i + 1] - 1; j++) indices.push(j, j + 1);
-  }
+function curves(points, offsets, color, colors, order, ids) {
+  const {indices, ends} = strandLineIndices(offsets, order);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
-  geometry.setIndex(indices);
+  geometry.setAttribute('fiber', new THREE.BufferAttribute(fiberAttributes(points, offsets, ids), 4));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   if (colors) geometry.setAttribute('color', new THREE.BufferAttribute(pointColors(colors, offsets), 3));
-  return new THREE.LineSegments(
+  const object = new THREE.LineSegments(
     geometry,
-    new THREE.LineBasicMaterial({ color: colors ? 0xffffff : color, vertexColors: !!colors, transparent: true, opacity: 0.95 }),
+    strandMaterial(colors ? 0xffffff : color, !!colors),
   );
+  object.userData.strandEnds = ends;
+  return object;
+}
+
+function updateComparisonDensity() {
+  for (const object of hairObjects) {
+    const ends = object.userData.strandEnds;
+    const count = Math.min(ends.length - 1, strandsForDensity(loaded.descriptor.total_strands, hairDensity));
+    object.geometry.setDrawRange(0, ends[count]);
+  }
+}
+
+function updateSampleNote() {
+  const d = (mode === 'edit' ? sourceData : loaded)?.descriptor;
+  $('sample-note').textContent = d
+    ? `显示 ${fmt(Math.min(d.displayed_strands, strandsForDensity(d.total_strands, hairDensity)))} / ${fmt(d.total_strands)} 根发丝`
+    : '';
+}
+
+function setHairDensity(value) {
+  hairDensity = value;
+  densityInput.value = String(value);
+  $('hair-density-value').value = `${hairDensity}%`;
+  densityInput.setAttribute('aria-valuetext', `${hairDensity}%`);
+  for (const button of densityPresets) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.hairDensity) === hairDensity));
+  }
+  inspector?.setDensity(hairDensity);
+  player?.setDensity(hairDensity);
+  updateComparisonDensity();
+  updateSampleNote();
+  invalidateViewport();
+}
+densityInput.addEventListener('input', () => setHairDensity(densityInput.valueAsNumber));
+for (const button of densityPresets) {
+  button.addEventListener('click', () => setHairDensity(Number(button.dataset.hairDensity)));
 }
 
 function setStage(index) {
   if (!loaded) return;
   stageIndex = index;
+  invalidateViewport();
   for (const object of hairObjects) dispose(object);
+  hairObjects = [];
   const { descriptor: d, arrays: a } = loaded;
   const original = d.stages[0];
   const selected = d.stages[index];
-  hairObjects = [
-    curves(a[original.current], a[original.offsets], 0xa38c75, original.colors ? stageColors(original, a, d.displayed_strands) : null),
-    curves(a[selected[pose]], a[selected.offsets], 0xd2a976, selected.colors ? stageColors(selected, a, d.displayed_strands) : null),
-  ];
-  scenes.forEach((scene, i) => scene.add(hairObjects[i]));
-  hairObjects.forEach(object => { object.visible = mode === 'compare'; });
+  if (mode === 'compare') {
+    const {order} = loaded.displayOrder ??= strandDisplayOrder(a.strand_ids);
+    hairObjects = [
+      curves(a[original.current], a[original.offsets], 0xa38c75, original.colors ? stageColors(original, a, d.displayed_strands) : null, order, a.strand_ids),
+      curves(a[selected[pose]], a[selected.offsets], 0xd2a976, selected.colors ? stageColors(selected, a, d.displayed_strands) : null, order, a.strand_ids),
+    ];
+    updateComparisonDensity();
+    scenes.forEach((scene, i) => scene.add(hairObjects[i]));
+  }
   $('stage-label').textContent = index === 0 ? '原始参考' : `${String(index).padStart(2, '0')} · ${selected.label}`;
   $('pose-label').textContent = pose === 'rest' ? '静止形状 · 未计重力与接触' : '剪后当前姿态 · 尚未松弛';
   $('stages').replaceChildren(...d.stages.map((stage, i) => {
@@ -502,6 +560,7 @@ function fittedDistance() {
 }
 
 function setMode(next) {
+  invalidateViewport();
   if (next !== 'edit') {
     closeMobileSheets();
     localBrush?.cancel();
@@ -540,8 +599,13 @@ function setMode(next) {
   if (next === 'process') camera.layers.enable(1);
   player.setEnabled(next === 'process');
   inspector.setEnabled(next === 'edit');
-  hairObjects.forEach(object => { object.visible = next === 'compare'; });
-  $('process-detail').hidden = next !== 'process' || !player.focusPoint;
+  if (next === 'compare') {
+    if (loaded && !hairObjects.length) setStage(stageIndex);
+  } else {
+    hairObjects.forEach(dispose);
+    hairObjects = [];
+  }
+  $('process-detail').hidden = next !== 'process' || !player.visibleCount || !player.focusPoint;
 
   $('viewer-help').textContent = next === 'edit'
     ? ($('selection-tool').value === 'region' ? '点击发丝选区 · 拖动旋转 · 滚轮缩放' : '按住左键涂选 · 右键旋转 · 滚轮缩放')
@@ -550,11 +614,8 @@ function setMode(next) {
       : '拖动旋转 · 滚轮缩放 · 右键平移';
 
   const data = next === 'edit' ? sourceData : loaded;
-  if (data) {
-    fitData(data);
-    const d = data.descriptor;
-    $('sample-note').textContent = `${d.displayed_strands === d.total_strands ? '全部发丝 · 100%' : '显示发丝'} ${fmt(d.displayed_strands)} / ${fmt(d.total_strands)} 根`;
-  }
+  if (data) fitData(data);
+  updateSampleNote();
   refreshDisplayState();
   hoverAutoCollapse?.setMode(next);
   requestAnimationFrame(() => {
@@ -567,8 +628,7 @@ function setMode(next) {
 function fitData(data) {
   const d = data.descriptor;
   const a = data.arrays;
-  const box = new THREE.Box3().setFromArray(a[d.stages[0].current]);
-  box.expandByPoint(new THREE.Vector3(0, 0, 0));
+  const box = data.bounds ??= new THREE.Box3().setFromArray(a[d.stages[0].current]).expandByPoint(new THREE.Vector3(0, 0, 0));
   target = box.getCenter(new THREE.Vector3());
   radius = box.getSize(new THREE.Vector3()).length() / 2;
 }
@@ -590,6 +650,7 @@ function refreshDisplayState() {
 
 function renderInspection(operationOverride) {
   if (!sourceData || !draftSnapshot || sourceData.descriptor.asset_id !== draftSnapshot.plan.asset_id) return;
+  if (mode === 'edit') invalidateViewport();
   const { selectedIndex } = draftSnapshot;
   const operation = operationOverride || draftSnapshot.operation;
   $('inspect-asset').textContent = '原始头发 · '
@@ -601,7 +662,7 @@ function renderInspection(operationOverride) {
     operations: [...draftSnapshot.plan.operations.slice(0, selectedIndex), operation],
   });
   $('inspect-title').textContent = `第 ${selectedIndex + 1} 步 · ${OP_LABELS[operation.type]}`;
-  $('inspect-selection-count').textContent = `选中 ${fmt(result.selected)} / ${fmt(result.total)} 根${sourceData.descriptor.displayed_strands === sourceData.descriptor.total_strands ? '完整发丝' : '显示样本'}`;
+  $('inspect-selection-count').textContent = `选区 ${fmt(result.selected)} / ${fmt(result.total)} 根发丝`;
   $('inspect-description').textContent = result.hint;
   $('inspect-reference-note').textContent = selectedIndex > 0
     ? '这里显示原始头发；前面步骤造成的变化，请通过快速预览查看。'
@@ -611,7 +672,7 @@ function renderInspection(operationOverride) {
     ? '当前使用区域选择；选择“涂选”画笔即可创建更小的局部选区。'
     : local.length === 0
       ? '局部选区已清空：本步骤不会处理任何发丝。'
-      : `局部选区 · ${fmt(result.selected)} 根显示样本；完整计算按同一发根范围选取真实发丝。`;
+      : `局部选区 · ${fmt(result.selected)} 根发丝`;
   $('brush-clear').disabled = busy || !local?.length;
   $('brush-region').disabled = busy || local === undefined;
   refreshDisplayState();
@@ -623,7 +684,7 @@ async function ensureSource(assetId) {
       const { job_id } = await json('/api/source-preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ asset_id: assetId }),
+        body: JSON.stringify({ asset_id: assetId, all_strands: true }),
       });
       for (;;) {
         const job = await json('/api/jobs/' + job_id);
@@ -654,6 +715,7 @@ async function showSource(assetId) {
     if (draftSnapshot.plan.asset_id !== assetId) return;
     sourceData = data;
     inspector.setSource(data.descriptor, data.arrays);
+    sourceData.bounds = inspector.bounds.clone().expandByPoint(new THREE.Vector3(0, 0, 0));
     diy.fitInitialSource();
     renderInspection();
     $('empty').hidden = true;
@@ -696,6 +758,7 @@ async function inspectStep() {
 }
 
 function updateTransport(state) {
+  if (mode === 'process') invalidateViewport();
   $('process-seek').max = state.duration;
   $('process-seek').value = state.time;
   $('process-time').textContent = `${state.time.toFixed(1)} / ${state.duration.toFixed(1)} s`;
@@ -712,7 +775,7 @@ function updateTransport(state) {
       ? '当前参数未改变任何选中发丝。可回到编辑视图匹配参数，或调整选区。'
       : '当前选区内没有可处理的发丝。';
   }
-  $('process-detail').hidden = mode !== 'process' || !state.showTool;
+  $('process-detail').hidden = mode !== 'process' || !state.showFocus;
   $('detail-tool').textContent = state.operation.isDye ? '染发刷 / 逐束刷染' : state.operation.isPerm ? '卷杠缠绕 / 拆杠' : '张开 / 闭合 / 剪落';
   $('playback-status').textContent = state.playing ? '正在播放 · 可随时暂停或拖动进度' : state.complete ? '操作过程已播放完成' : '拖动时间线，查看工具接触与发束变化';
   document.querySelectorAll('#process-milestones button[data-operation]').forEach(button => {
@@ -761,7 +824,7 @@ function setupProcess(data, { autoplay = false, keepState = false } = {}) {
 function installBust(d, a) {
   for (const scene of scenes) for (const child of [...scene.children]) if (child.userData.asset) dispose(child);
   for (const scene of scenes) {
-    const bust = headMesh(a);
+    const bust = headMesh(a, invalidateViewport);
     bust.userData.asset = true;
     scene.add(bust);
   }
@@ -780,8 +843,6 @@ async function loadPreview(id, plan, { previewOnly = false } = {}) {
   const a = parseArrays(d, buffer);
   loaded = { id, descriptor: d, arrays: a, plan: clone(plan), preview: true, previewOnly };
   installBust(d, a);
-  setMode('process');
-  view('front');
   setStage(d.stages.length - 1);
   setupProcess(loaded, { autoplay: true });
   $('empty').hidden = true;
@@ -801,7 +862,6 @@ async function loadPreview(id, plan, { previewOnly = false } = {}) {
     + (previewOnly ? '。这里只试效果，生成完整结果后才能查看全量指标和下载。' : '。完整发丝正在后台计算与检查。');
   $('downloads').replaceChildren();
   $('use-result-plan').disabled = busy;
-  $('sample-note').textContent = `固定 ${fmt(d.displayed_strands)} 根试效果 / 原始资产 ${fmt(d.total_strands)} 根`;
   diy.setDisplayed(loaded);
 }
 
@@ -809,30 +869,60 @@ async function loadResult(id, options = {}) {
   const generation = ++loadGeneration;
   $('status').textContent = '读取中';
   $('error').hidden = true;
+  let rebuilding = false;
   try {
     const base = '/runs/' + encodeURIComponent(id) + '/';
-    const [d, manifest, verification, resultPlan] = await Promise.all([
+    const [descriptor, manifest, verification, resultPlan] = await Promise.all([
       json(base + 'preview.json'),
       json(base + 'manifest.json'),
       json(base + 'verification.json'),
       json(base + 'plan.json'),
     ]);
-    const buffer = await (await request(base + 'preview.bin')).arrayBuffer();
     if (generation !== loadGeneration) return;
     if (verification.passed !== true || manifest.status !== 'ready') throw new Error('这份完整结果尚未通过独立检查。');
-    const a = parseArrays(d, buffer);
-    loaded = { id, descriptor: d, arrays: a, manifest, plan: resultPlan, verification };
-    if (mode === 'edit') setMode('process');
-    installBust(d, a);
-    if (!options.keepState) view('front');
-    setStage(d.stages.length - 1);
-    setupProcess(loaded, options);
+    const alreadyDisplayed = loaded?.id === '_preview_' + id && descriptor.all_strands;
+    if (alreadyDisplayed) {
+      Object.assign(loaded, { id, manifest, verification, preview: false, previewOnly: false });
+      $('process-validation').textContent = '完整资产已校验 · 工具路径与下落为过程示意';
+    } else {
+      let d = descriptor, displayBase = base;
+      if (!d.all_strands && d.displayed_strands < d.total_strands) {
+        rebuilding = true;
+        lock(true);
+        $('job').hidden = false;
+        $('progress').value = 0;
+        $('job-text').textContent = '正在为历史结果准备全发丝显示';
+        const {job_id} = await json('/api/result-preview', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({run_id:id}),
+        });
+        for (;;) {
+          const job = await json('/api/jobs/' + job_id);
+          if (job.status === 'failed') throw new Error(job.error);
+          if (job.status === 'completed') {
+            displayBase = '/runs/' + encodeURIComponent(job.preview_run_id) + '/';
+            d = await json(displayBase + 'preview.json');
+            break;
+          }
+          await new Promise(resolve => setTimeout(resolve, 650));
+        }
+      }
+      const buffer = await (await request(displayBase + 'preview.bin')).arrayBuffer();
+      if (generation !== loadGeneration) return;
+      const a = parseArrays(d, buffer);
+      loaded = { id, descriptor: d, arrays: a, manifest, plan: resultPlan, verification };
+      if (mode === 'edit') setMode('process');
+      installBust(d, a);
+      if (!options.keepState) view('front');
+      setStage(d.stages.length - 1);
+      setupProcess(loaded, options);
+    }
     $('empty').hidden = true;
     $('process-waiting').hidden = true;
     diy.setDisplayed(loaded);
     $('use-result-plan').disabled = busy;
-    $('loaded-asset').textContent = '输入 · ' + manifest.asset_id + hairSourceNotice(d);
-    $('sample-note').textContent = `固定同一批 ${fmt(d.displayed_strands)} 根预览 / 全量 ${fmt(d.total_strands)} 根计算`;
+    $('loaded-asset').textContent = '输入 · ' + manifest.asset_id + hairSourceNotice(loaded.descriptor);
     $('total').textContent = fmt(manifest.total_strands);
     $('cut-count').textContent = fmt(manifest.changed_length_strands);
     $('perm-count').textContent = fmt(manifest.operations.filter(x => x.type === 'perm').reduce((s, x) => s + x.changed_strands, 0));
@@ -876,6 +966,11 @@ async function loadResult(id, options = {}) {
     fail(error);
     $('status').textContent = '读取失败';
     throw error;
+  } finally {
+    if (rebuilding) {
+      lock(false);
+      $('job').hidden = true;
+    }
   }
 }
 
@@ -947,7 +1042,7 @@ async function run(previewOnly = false) {
     $('process-follow').setAttribute('aria-pressed', 'true');
     player.pause();
     $('process-waiting').hidden = false;
-    $('job-text').textContent = previewOnly ? '正在准备抽样试效果' : '正在准备剪烫过程与完整资产计算';
+    $('job-text').textContent = previewOnly ? '正在准备全发丝预览' : '正在准备剪烫过程与完整资产计算';
     closeMobileSheets();
 
     const { job_id } = await json(previewOnly ? '/api/preview' : '/api/run', {
@@ -971,6 +1066,7 @@ async function run(previewOnly = false) {
           await loadResult(job.run_id, { keepState: previewLoaded, autoplay: !previewLoaded });
           showToast('完整发型已生成并通过检查');
         }
+        $('job').hidden = true;
         break;
       }
       await new Promise(resolve => setTimeout(resolve, 650));
@@ -979,14 +1075,14 @@ async function run(previewOnly = false) {
     fail(error);
     $('job-text').textContent = '本次没有完成，请修正后重试';
     if (previewLoaded) {
-      $('process-validation').textContent = '当前仅为抽样预览 · 本次完整结果未通过';
+      $('process-validation').textContent = '当前为过程预览 · 本次完整结果未通过';
       $('cut-count').textContent = '—';
       $('perm-count').textContent = '—';
       $('dye-count').textContent = '—';
       $('verified').textContent = '未验收';
       $('verified').style.color = '#bbac88';
       $('status').textContent = '本次未完成';
-      $('operation-records').textContent = '只保留本次抽样试效果；完整计算未完成，没有已验收的完整下载文件。';
+      $('operation-records').textContent = '已保留本次过程预览。完整生成通过检查后可下载产物。';
       $('downloads').replaceChildren();
       loaded.previewOnly = true;
       diy.setDisplayed(loaded);

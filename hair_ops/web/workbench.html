@@ -211,6 +211,19 @@
       <p class="hint">分区按原始发根固定，Ctrl / ⌘ 点击发丝可多选；画笔左键涂选，右键旋转，Esc 取消本笔。</p>
     </div>
 
+    <div class="density-pill lg-glass" data-lg-bevel="14" data-lg-ref="22" data-lg-rad="18"
+         title="调节完整文件的发丝显示比例">
+      <canvas class="lg-lens-canvas" aria-hidden="true"></canvas>
+      <label for="hair-density">发丝显示</label>
+      <input class="studio-range" id="hair-density" type="range" min="0" max="100" value="50" aria-valuetext="50%">
+      <output id="hair-density-value" for="hair-density" aria-hidden="true">50%</output>
+      <div class="density-presets" role="group" aria-label="发丝显示快捷比例">
+        <button type="button" class="dock-btn compact" data-hair-density="20" aria-pressed="false">20%</button>
+        <button type="button" class="dock-btn compact" data-hair-density="40" aria-pressed="false">40%</button>
+        <button type="button" class="dock-btn compact" data-hair-density="60" aria-pressed="false">60%</button>
+      </div>
+    </div>
+
     <!-- Edit Mode Dock -->
     <div class="dock-pill lg-glass" id="dock-edit" data-lg-bevel="18" data-lg-ref="30" data-lg-rad="23">
       <canvas class="lg-lens-canvas"></canvas>

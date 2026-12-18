@@ -111,38 +111,42 @@ export class LiquidGlassOptics {
     ctx.fillStyle = orb2; ctx.fillRect(0, 0, sw, sh);
   }
 
-  renderAllPanels(webglCanvas, isLight, tiltX = 0, tiltY = 0) {
+  renderAllPanels(webglCanvas, isLight, tiltX = 0, tiltY = 0, viewportFrame) {
     if (document.hidden || !webglCanvas || !this.sampleCtx || document.body.classList.contains('recon-open')) return;
     const vw = window.innerWidth, vh = window.innerHeight;
     if (vw < 10 || vh < 10) return;
     const s = this.scale;
     const sw = Math.max(2, Math.round(vw * s));
     const sh = Math.max(2, Math.round(vh * s));
-    if (this.sampleCanvas.width !== sw || this.sampleCanvas.height !== sh) {
+    const resized = this.sampleCanvas.width !== sw || this.sampleCanvas.height !== sh;
+    if (resized) {
       this.sampleCanvas.width = sw;
       this.sampleCanvas.height = sh;
     }
 
     const sctx = this.sampleCtx;
-    if (this.backdrop.width !== sw || this.backdrop.height !== sh || this.backdropIsLight !== isLight) {
+    const backdropChanged = this.backdrop.width !== sw || this.backdrop.height !== sh || this.backdropIsLight !== isLight;
+    if (backdropChanged) {
       this.backdrop.width = sw;
       this.backdrop.height = sh;
       this.backdropIsLight = isLight;
       this.paintBackdrop(this.backdrop.getContext('2d'), sw, sh, isLight);
     }
-    sctx.drawImage(this.backdrop, 0, 0);
-
-    // Composite live Three.js viewport at its exact screen rect
-    const vpRect = webglCanvas.getBoundingClientRect();
-    if (vpRect.width > 0 && vpRect.height > 0) {
-      try {
-        sctx.drawImage(webglCanvas, vpRect.left * s, vpRect.top * s, vpRect.width * s, vpRect.height * s);
-      } catch {
-        // Ignore transient WebGL context errors
+    if (!this.samplePixels || resized || backdropChanged || viewportFrame === undefined || viewportFrame !== this.sampledFrame) {
+      sctx.drawImage(this.backdrop, 0, 0);
+      const vpRect = webglCanvas.getBoundingClientRect();
+      if (vpRect.width > 0 && vpRect.height > 0) {
+        try {
+          sctx.drawImage(webglCanvas, vpRect.left * s, vpRect.top * s, vpRect.width * s, vpRect.height * s);
+        } catch {
+          // Ignore transient WebGL context errors
+        }
       }
+      this.samplePixels = sctx.getImageData(0, 0, sw, sh).data;
+      this.sampledFrame = viewportFrame;
     }
 
-    const src = sctx.getImageData(0, 0, sw, sh).data;
+    const src = this.samplePixels;
     const sweepShift = tiltX * 0.25 + tiltY * 0.15;
 
     document.querySelectorAll('.lg-glass').forEach(panel => {

@@ -10,6 +10,7 @@ from hair_ops import io
 from hair_ops import operators
 from hair_ops import server as implementation
 from hair_ops.model import load_asset
+from hair_ops.pipeline import apply_plan
 from hair_ops.preview import build_process_preview, build_source_preview
 from conftest import make_plan
 
@@ -91,6 +92,32 @@ def test_source_sampling_matches_process_preview_fixed_original_ids(asset):
     assert pd['source_only'] is False
     assert np.array_equal(sa['strand_ids'], pa['strand_ids'])
     assert np.array_equal(sa[sd['stages'][0]['current']], pa[pd['stages'][0]['current']])
+
+
+def test_full_workbench_source_and_legacy_result_keep_all_drawable_strands(source_server, asset):
+    server, backend = source_server
+    code, response = post(server, body={"asset_id": "tiny", "all_strands": True})
+    assert code == 202
+    source = finish(backend, response)
+    descriptor, values = arrays(backend.output / source["preview_run_id"])
+    assert descriptor["all_strands"] is True
+    state = load_asset(asset["config"], asset["root"])
+    expected = [i for i, curve in enumerate(state.current) if len(curve) >= 2]
+    assert values["strand_ids"].tolist() == expected
+    assert descriptor["total_strands"] == len(state.current)
+
+    old = backend.output / "legacy"
+    plan = make_plan({"id": "cut", "type": "cut_length", "length_mm": 100})
+    apply_plan(asset["config"], plan, old, root=asset["root"], preview_strands=3)
+    original = io.digest(old / "preview.bin")
+    for _ in range(2):
+        code, response = post(server, "/api/result-preview", {"run_id": old.name})
+        assert code == 202
+        rebuilt = finish(backend, response)
+        descriptor, values = arrays(backend.output / rebuilt["preview_run_id"])
+        assert descriptor["all_strands"] is True
+        assert values["strand_ids"].tolist() == expected
+    assert io.digest(old / "preview.bin") == original
 
 
 def test_all_strands_preview_preserves_every_drawable_id_and_endpoints(asset):

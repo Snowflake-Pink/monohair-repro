@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.js';
 import {headMesh} from './head-surface.js';
 import {REGION_ORDER,selectedSamples,referencePlane,curveLengths,pointAtLength,zoneInterval,closestScreenSegment} from './diy-inspect.mjs';
 import {referenceColors,stageColors,pointColors} from './hair-color.mjs';
-import {fiberAttributes} from './strand-render-core.mjs';
+import {fiberAttributes,strandDisplayOrder,strandLineIndices,strandsForDensity} from './strand-render-core.mjs';
 import {strandMaterial} from './strand-material.js';
 
 const free=object=>{object.traverse(node=>{node.geometry?.dispose();node.material?.dispose();});object.removeFromParent();};
@@ -52,42 +52,71 @@ function headDepthAt(index,x,y) {
   return nearest;
 }
 export class DIYInspector {
-  constructor(scene){this.root=new THREE.Group();scene.add(this.root);this.guides=new THREE.Group();this.root.add(this.guides);this.enabled=true;}
+  constructor(scene,onTextureReady){this.root=new THREE.Group();scene.add(this.root);this.guides=new THREE.Group();this.root.add(this.guides);this.enabled=true;this.onTextureReady=onTextureReady;}
   setSource(descriptor,arrays) {
     for(const child of [...this.root.children])if(child!==this.guides)free(child);
-    this.descriptor=descriptor;this.arrays=arrays;this.owner=[];this.projectionCache=null;
+    this.descriptor=descriptor;this.arrays=arrays;this.projectionCache=null;this.highlight=null;this.selectionDraws=[];this.dyesKey='[]';
     const stage=descriptor.stages[0],points=arrays[stage.current],offsets=arrays[stage.offsets];
-    const segmentCount=points.length/3-(offsets.length-1),indices=new Uint32Array(segmentCount*2);
-    this.owner=new Uint32Array(segmentCount);let segment=0;
-    for(let i=0;i<offsets.length-1;i++)for(let j=offsets[i];j<offsets[i+1]-1;j++){indices[segment*2]=j;indices[segment*2+1]=j+1;this.owner[segment++]=i;}
+    this.display=strandDisplayOrder(arrays.strand_ids);
+    const {indices,ends}=strandLineIndices(offsets,this.display.order);
+    this.baseEnds=ends;
+    this.owner=new Uint32Array(indices.length/2);
+    this.display.order.forEach((i,rank)=>this.owner.fill(i,ends[rank]/2,ends[rank+1]/2));
     this.fibers=new THREE.BufferAttribute(fiberAttributes(points,offsets,arrays.strand_ids),4);
     this.base=lines(points,new THREE.BufferAttribute(indices,1),0xffffff,1,pointColors(stageColors(stage,arrays,arrays.strand_ids.length),offsets),this.fibers);this.root.add(this.base);
-    this.bust=headMesh(arrays);this.root.add(this.bust);
+    this.bust=headMesh(arrays,this.onTextureReady);this.root.add(this.bust);
     this.bounds=new THREE.Box3().setFromArray(points);this.center=this.bounds.getCenter(new THREE.Vector3());
+    this.setDensity(this.density ?? 100);
+  }
+  setDensity(percent) {
+    this.density=percent;
+    if(!this.display)return;
+    const total=this.descriptor.total_strands??this.display.order.length;
+    this.visibleCount=Math.min(this.display.order.length,strandsForDensity(total,percent));
+    this.base.geometry.setDrawRange(0,this.baseEnds[this.visibleCount]);
+    for(const {object,ends} of this.selectionDraws) object.geometry.setDrawRange(0,ends[this.visibleCount]);
   }
   setOperation(operation,{showGuides=true,showSelection=true,operations=[operation]}={}) {
     if(!this.descriptor||!operation)return null;
     if(this.highlight)free(this.highlight);for(const child of [...this.guides.children])free(child);
     const d=this.descriptor,a=this.arrays,s=d.stages[0],points=a[s.current],offsets=a[s.offsets];
     const dye=operation.type==='dye',colors=this.base.geometry.attributes.color;
-    pointColors(referenceColors(d,a,operations),offsets,colors.array);colors.needsUpdate=true;
+    const dyes=operations.filter(op=>op.type==='dye'),dyesKey=JSON.stringify(dyes);
+    if(this.dyesKey!==dyesKey){
+      pointColors(referenceColors(d,a,dyes),offsets,colors.array);
+      colors.needsUpdate=true;
+      this.dyesKey=dyesKey;
+    }
     const selected=selectedSamples(d,a,operation.selection),indices=[],markers=[],zoneLines=[];
-    for(const i of selected) {
-      const start=offsets[i],end=offsets[i+1];
-      if(showSelection)for(let j=start;j<end-1;j++)indices.push(j,j+1);
-      if(showGuides&&(operation.type==='cut_length'||operation.type==='perm')) {
-        const lengths=curveLengths(points,start,end),length=lengths.at(-1);
-        if(operation.type==='cut_length') {
-          const wanted=operation.length_mm/1000;
-          if(wanted>=(operation.min_keep_length_mm??20)/1000&&wanted<length)markers.push(...pointAtLength(points,start,lengths,wanted));
-        }else{
-          let [lo,hi]=zoneInterval(operation.zone??{from_tip_mm:60},length);lo=Math.max(lo,(operation.root_protect_mm??20)/1000);
-          if(hi>lo)for(let j=0;j<10;j++)zoneLines.push(...pointAtLength(points,start,lengths,lo+(hi-lo)*j/10),...pointAtLength(points,start,lengths,lo+(hi-lo)*(j+1)/10));
+    const {order}=this.display;
+    const highlightEnds=new Uint32Array(order.length+1),markerEnds=new Uint32Array(order.length+1),zoneEnds=new Uint32Array(order.length+1);
+    const useStrandGuides=showGuides&&(operation.type==='cut_length'||operation.type==='perm');
+    this.selectionDraws=[];
+    if(showSelection||useStrandGuides) {
+      const selectedSet=new Set(selected);
+      order.forEach((i,rank)=>{
+        if(selectedSet.has(i)) {
+          const start=offsets[i],end=offsets[i+1];
+          if(showSelection)for(let j=start;j<end-1;j++)indices.push(j,j+1);
+          // Keep the guide overlay readable when many thousands of strands are visible.
+          if(useStrandGuides&&rank<6000) {
+            const lengths=curveLengths(points,start,end),length=lengths.at(-1);
+            if(operation.type==='cut_length') {
+              const wanted=operation.length_mm/1000;
+              if(wanted>=(operation.min_keep_length_mm??20)/1000&&wanted<length)markers.push(...pointAtLength(points,start,lengths,wanted));
+            }else{
+              let [lo,hi]=zoneInterval(operation.zone??{from_tip_mm:60},length);lo=Math.max(lo,(operation.root_protect_mm??20)/1000);
+              if(hi>lo)for(let j=0;j<10;j++)zoneLines.push(...pointAtLength(points,start,lengths,lo+(hi-lo)*j/10),...pointAtLength(points,start,lengths,lo+(hi-lo)*(j+1)/10));
+            }
+          }
         }
-      }
+        highlightEnds[rank+1]=indices.length;
+        markerEnds[rank+1]=markers.length/3;
+        zoneEnds[rank+1]=zoneLines.length/3;
+      });
     }
     this.highlight=showSelection?lines(points,indices,dye?0xffffff:0x91e6c6,.95,dye?colors.array:undefined,this.fibers):null;
-    if(this.highlight)this.root.add(this.highlight);
+    if(this.highlight){this.root.add(this.highlight);this.selectionDraws.push({object:this.highlight,ends:highlightEnds});}
     this.base.material.opacity=dye?.9:showSelection?.25:.8;
     const plane=referencePlane(operation,d.nose_z_m);
     if(plane) {
@@ -98,8 +127,17 @@ export class DIYInspector {
       surface.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);surface.position.copy(center);
       const edge=new THREE.LineSegments(new THREE.EdgesGeometry(geometry),new THREE.LineBasicMaterial({color:0x9df1d5,transparent:true,opacity:.8}));surface.add(edge);this.guides.add(surface);
     }
-    if(markers.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(markers,3));this.guides.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffd09a,size:.0035,sizeAttenuation:true,depthWrite:false})));}
-    if(zoneLines.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(zoneLines,3));this.guides.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffd09a,transparent:true,opacity:.95,depthWrite:false})));}
+    if(markers.length){
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(markers,3));
+      const object=new THREE.Points(g,new THREE.PointsMaterial({color:0xffd09a,size:.0035,sizeAttenuation:true,depthWrite:false}));
+      this.guides.add(object);this.selectionDraws.push({object,ends:markerEnds});
+    }
+    if(zoneLines.length){
+      const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(zoneLines,3));
+      const object=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xffd09a,transparent:true,opacity:.95,depthWrite:false}));
+      this.guides.add(object);this.selectionDraws.push({object,ends:zoneEnds});
+    }
+    this.setDensity(this.density);
     this.guides.visible=showGuides;
     let hint=operation.type==='cut_plane'?'半透明平面是参考剪线；实际剪口在预览后计算。':operation.type==='cut_lifted'?'平面是提拉引导面，提起后的实际剪口请看过程预览。':operation.type==='cut_length'?'橙点是原始发丝上的保留弧长参考；发尾变化将在执行时计算。':operation.type==='perm'?'橙色段是原始发丝上的作用区间；卷曲与过渡请看过程预览。':'高亮是候选区域；实际随机打薄数量在执行时确定。';
     if(operation.guide?.type==='stationary')hint='使用固定引导点；提拉和实际剪口请看过程预览。';
@@ -107,7 +145,7 @@ export class DIYInspector {
     return {selected:selected.length,total:a.strand_ids.length,hint};
   }
   pickRegion(pointer,camera) {
-    if(!this.enabled||!this.base)return null;const ray=new THREE.Raycaster();ray.params.Line.threshold=.004;ray.setFromCamera(pointer,camera);
+    if(!this.enabled||!this.visibleCount)return null;const ray=new THREE.Raycaster();ray.params.Line.threshold=.004;ray.setFromCamera(pointer,camera);
     const hit=ray.intersectObject(this.base,false)[0];
     if(!hit)return null;
     const bustHit=ray.intersectObject(this.bust,false)[0];if(bustHit&&bustHit.distance+.004<hit.distance)return null;
@@ -115,7 +153,7 @@ export class DIYInspector {
   }
   /** Pick visible display curves, then return their ORIGINAL roots for full-asset painting. */
   pickBrush({x,y,radius,width,height,maxCenters=24,minRootDistanceMm=1.5},camera,selection={}) {
-    if(!this.enabled||!this.base||![x,y,radius,width,height].every(Number.isFinite)||radius<=0||width<=0||height<=0)return [];
+    if(!this.enabled||!this.visibleCount||![x,y,radius,width,height].every(Number.isFinite)||radius<=0||width<=0||height<=0)return [];
     const d=this.descriptor,a=this.arrays,s=d.stages[0],points=a[s.current],offsets=a[s.offsets];
     const {root_brush:ignored,...filters}=selection;
     const eligible=selectedSamples(d,a,filters);
@@ -135,6 +173,7 @@ export class DIYInspector {
     }
     const {projected,bounds,head}=this.projectionCache,candidates=[];
     for(const i of eligible) {
+      if(this.display.rank[i]>=this.visibleCount)continue;
       if(bounds[i*4]>x+radius||bounds[i*4+2]<x-radius||bounds[i*4+1]>y+radius||bounds[i*4+3]<y-radius)continue;
       let closest=null;
       for(let j=offsets[i];j<offsets[i+1]-1;j++) {

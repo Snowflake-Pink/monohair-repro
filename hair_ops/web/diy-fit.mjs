@@ -48,7 +48,10 @@ function liftedDirection(normal, elevation, offset) {
 export function fitOperationToSource(descriptor, arrays, operation) {
   if (operation.type === 'dye') return null;
   const stage = descriptor.stages[0], points = arrays[stage.current], offsets = arrays[stage.offsets];
-  const strands = selectedSamples(descriptor, arrays, operation.selection).map(index => {
+  const selected = selectedSamples(descriptor, arrays, operation.selection);
+  const size = Math.min(12000, selected.length);
+  const sample = Array.from({length:size}, (_, i) => selected[Math.floor((i+.5)*selected.length/size)]);
+  const strands = sample.map(index => {
     const start = offsets[index], end = offsets[index+1], arc = curveLengths(points,start,end);
     return { index, start, end, arc, length: arc.at(-1)*1000 };
   }).filter(strand => strand.length > 1);
