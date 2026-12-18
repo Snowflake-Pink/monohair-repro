@@ -1,3 +1,4 @@
+import {retainConfirmed, stepNavigation} from './workbench-steps.mjs';
 import {
   OP_LABELS,
   PlanHistory,
@@ -33,7 +34,7 @@ const presets = {
   diy_local_back_brush: ['局部画笔示例：后区一小束修短', '只修剪画笔圈定的后区发束；示例保留了添加和减去选点，可以继续涂选。'],
   short_curly_cut_perm: ['短卷发修剪 + 发尾烫', '轻修短卷发的长发尾，再增加发尾卷曲。'],
 };
-const assetLabels = {
+export const ASSET_LABELS = {
   big_wavy1: '长卷发 · 原始头模',
   short_curly1: '短卷发 · 原始头模',
   me_big_wavy1: '我的头部 · 长卷发',
@@ -41,6 +42,7 @@ const assetLabels = {
   ktq_long: 'KTQ · 长发',
   ytz_head: 'YTZ · 原始发型',
 };
+export function templateInfo(id) { return {title: presets[id]?.[0] || id, description: presets[id]?.[1] || ''}; }
 const fingerprint = value => JSON.stringify(value, function (key, item) {
   return item && typeof item === 'object' && !Array.isArray(item)
     ? Object.fromEntries(Object.keys(item).sort().map(k => [k, item[k]]))
@@ -112,6 +114,7 @@ export class DIYWorkbench {
               </div>
             </div>
             <button id="inspect-step" class="inspect-step" type="button">查看 / 定位这一步的选区</button>
+            <div class="hand-tool-block"><div id="hand-host"></div><button id="hand-direct" type="button" aria-pressed="false" disabled>在模型上使用工具</button><p id="hand-feedback" role="status"></p></div>
             <div id="operation-editor"></div>
           </section>
         </div>
@@ -145,6 +148,7 @@ export class DIYWorkbench {
     const selectedIndex = plan.operations.findIndex(op => op.id === this.session.selected);
     return {
       plan: clone(plan),
+      confirmed: [...(this.session.confirmed || [])],
       operation: clone(plan.operations[Math.max(0, selectedIndex)]),
       selectedIndex: Math.max(0, selectedIndex),
     };
@@ -153,7 +157,17 @@ export class DIYWorkbench {
   notifyDraft() {
     if (!this.plan) return;
     const snapshot = this.draftSnapshot();
-    const key = fingerprint({ plan: snapshot.plan, selectedIndex: snapshot.selectedIndex });
+    const rows = this.$?.('operation-list')?.children || [];
+    [...rows].forEach((row, i) => {
+      const op = snapshot.plan.operations[i];
+      if (!op) return;
+      const confirmed = snapshot.confirmed.includes(op.id);
+      row.classList.toggle('is-confirmed', confirmed);
+      const number = row.querySelector('.operation-number');
+      if (number) number.textContent = confirmed ? '✓' : String(i + 1).padStart(2, '0');
+      row.querySelector('.operation-select')?.setAttribute('aria-label', `选择第 ${i + 1} 步：${OP_LABELS[op.type]}${confirmed ? '，已确认' : ''}`);
+    });
+    const key = fingerprint({ plan: snapshot.plan, selectedIndex: snapshot.selectedIndex, confirmed: snapshot.confirmed });
     if (key === this.lastDraftKey) return;
     snapshot.assetChanged = this.notifiedAsset !== snapshot.plan.asset_id;
     this.lastDraftKey = key;
@@ -226,6 +240,32 @@ export class DIYWorkbench {
     }
   }
 
+  reviseConfirmation(previousPlan, nextPlan) {
+    this.session.confirmed = retainConfirmed(previousPlan.operations, nextPlan.operations, this.session.confirmed || new Set(), (a,b) => fingerprint(a) === fingerprint(b));
+  }
+  confirmStep() {
+    this.guard();
+    (this.session.confirmed ||= new Set()).add(this.session.selected);
+    this.notifyDraft();
+    return stepNavigation(this.plan.operations, this.session.selected);
+  }
+  async goToStep(index) {
+    if (!Number.isInteger(index) || !this.plan.operations[index]) throw new Error('步骤超出范围');
+    return this.inspectOperation(this.plan.operations[index].id);
+  }
+  resetConfirmations() { this.session.confirmed = new Set(); this.notifyDraft(); }
+  async useTemplate(templateId) {
+    this.guard();
+    const item = this.catalog.presets.find(x => x.id === templateId);
+    this.session.template = item?.id || '__diy';
+    if (item) this.commit(item.plan, item.plan.operations[0].id);
+    this.renderTemplates();
+    await this.requestEditView();
+  }
+  get displayedMatchesDraft() {
+    return !!this.displayed && this.displayed.plan.asset_id === this.plan.asset_id && fingerprint(this.displayed.plan) === fingerprint(this.plan);
+  }
+
   clearRootBrush() { this.setRootBrush([]); }
 
   useRegionSelection() {
@@ -271,7 +311,7 @@ export class DIYWorkbench {
     this.assets = catalog.assets;
     const assetEl = this.$('asset');
     if (assetEl) {
-      assetEl.replaceChildren(...this.assets.map(id => new Option(assetLabels[id] || catalog.asset_names?.[id] || id, id)));
+      assetEl.replaceChildren(...this.assets.map(id => new Option(ASSET_LABELS[id] || catalog.asset_names?.[id] || id, id)));
     }
     try {
       this.storage = new DIYStorage(window.localStorage, this.assets);
@@ -329,6 +369,7 @@ export class DIYWorkbench {
       };
       this.sessions.set(asset, {
         history: new PlanHistory(plan),
+        confirmed: new Set(),
         selected: plan.operations[0].id,
         template: restored ? '__diy' : first?.id || '__diy',
         fitOnLoad: !restored && !first ? fingerprint(plan) : null,
@@ -377,6 +418,7 @@ export class DIYWorkbench {
     this.guard();
     validateDIYPlan(plan, this.assets);
     if (plan.asset_id !== this.activeAsset) throw new Error('请先切换到方案对应的头发资产。');
+    this.reviseConfirmation(this.plan, plan);
     this.session.history.commit(plan);
     if (selected) this.session.selected = selected;
     this.clearError();
@@ -420,14 +462,14 @@ export class DIYWorkbench {
     const rowList = plan.operations.map((op, i) => {
       const isSelected = op.id === selected.id;
       const item = document.createElement('li');
-      item.className = 'step-card' + (isSelected ? ' is-active' : '');
+      item.className = 'step-card' + (isSelected ? ' is-active' : '') + (session.confirmed?.has(op.id) ? ' is-confirmed' : '');
       item.dataset.stepId = op.id;
 
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'operation-select';
       button.setAttribute('aria-pressed', String(isSelected));
-      button.setAttribute('aria-label', `选择第 ${i + 1} 步：${OP_LABELS[op.type]}`);
+      button.setAttribute('aria-label', `选择第 ${i + 1} 步：${OP_LABELS[op.type]}${session.confirmed?.has(op.id) ? "，已确认" : ""}`);
 
       const iconBadge = document.createElement('span');
       iconBadge.className = 'step-icon-badge';
@@ -439,7 +481,7 @@ export class DIYWorkbench {
       metaTop.className = 'step-meta-top';
       const number = document.createElement('span');
       number.className = 'operation-number';
-      number.textContent = String(i + 1).padStart(2, '0');
+      number.textContent = session.confirmed?.has(op.id) ? '✓' : String(i + 1).padStart(2, '0');
       const title = document.createElement('strong');
       title.textContent = OP_LABELS[op.type];
       metaTop.append(number, title);
@@ -546,13 +588,15 @@ export class DIYWorkbench {
     if (this.$('asset')) this.$('asset').disabled = dirty;
   }
 
-  editOperation(changed) {
+  editOperation(changed, {redraw = false} = {}) {
     this.guard();
     const next = this.plan;
     next.operations[next.operations.findIndex(op => op.id === changed.id)] = changed;
     validateDIYPlan(next, this.assets);
+    this.reviseConfirmation(this.plan, next);
     this.session.history.commit(next);
     this.clearError();
+    if (redraw) { this.render(); this.persist(); return; }
     // Keep focused fields and list buttons in place during a numeric edit.
     const listEl = this.$('operation-list');
     if (listEl) {
@@ -702,18 +746,7 @@ export class DIYWorkbench {
     click('inspect-step', () => this.requestEditView());
     if (this.$('asset')) this.$('asset').onchange = this.safe(() => this.switchAsset(this.$('asset').value));
     if (this.$('preset')) {
-      this.$('preset').onchange = this.safe(() => {
-        this.guard();
-        const item = this.catalog.presets.find(x => x.id === this.$('preset').value);
-        if (!item) {
-          this.session.template = '__diy';
-          this.renderTemplates();
-          return;
-        }
-        this.session.template = item.id;
-        this.commit(item.plan, item.plan.operations[0].id);
-        this.renderTemplates();
-      });
+      this.$('preset').onchange = this.safe(() => this.useTemplate(this.$('preset').value));
     }
     click('diy-reset', () => {
       const item = this.catalog.presets.find(x => x.id === this.session.template);
@@ -781,7 +814,7 @@ export class DIYWorkbench {
       const requestedName = this.$('saved-name').value.trim();
       const plan = await this.checkedSnapshot();
       if (!this.storage) throw new Error('浏览器无法保存，请使用导出 JSON。');
-      const name = requestedName || `我的 ${assetLabels[plan.asset_id] || plan.asset_id} DIY`;
+      const name = requestedName || `我的 ${ASSET_LABELS[plan.asset_id] || plan.asset_id} DIY`;
       const saved = this.storage.saveNamed(name, plan);
       this.renderSaved(saved.id);
       if (this.$('storage-status')) {

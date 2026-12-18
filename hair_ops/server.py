@@ -119,7 +119,13 @@ class Backend:
                                         "total_strands": manifest["total_strands"]})
                 except (ValueError, OSError, KeyError): pass
         names = {key: io.read_json(path).get('description', key) for key, path in self.assets.items()}
-        return {"assets": list(self.assets), "asset_names": names, "presets": presets, "history": history, "model_calls": 0}
+        ready = {}
+        for key, config_path in self.assets.items():
+            config = io.read_json(config_path)
+            ready[key] = all(isinstance(config.get(field), str) and bool(config[field])
+                             and (self.root / config[field]).resolve().is_file()
+                             for field in ("hair_path", "bust_path"))
+        return {"asset_ready": ready, "assets": list(self.assets), "asset_names": names, "presets": presets, "history": history, "model_calls": 0}
 
     def folder(self, run_id):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id): raise ValueError("invalid result ID")
@@ -286,6 +292,8 @@ class Backend:
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # The workbench page imports ~50 ES modules at once; the socketserver default backlog of 5 resets some of them.
+    request_queue_size = 128
     def __init__(self, address, backend):
         if address[0] != "127.0.0.1": raise ValueError("loopback binding required")
         super().__init__(address, Handler); self.backend = backend

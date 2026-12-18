@@ -1,3 +1,7 @@
+import {DemoMode} from './demo-mode.js';
+import {renderInstrument,toolName} from './hand-instrument.js';
+import {installGestures} from './hand-gestures.js';
+import {supportsDirect} from './hand-tool.mjs';
 import * as THREE from './vendor/three.module.js';
 import { headMesh, hairSourceNotice } from './head-surface.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
@@ -50,6 +54,28 @@ const glassOptics = new LiquidGlassOptics();
 glassOptics.initPointerGlint();
 let modeSeg = null, toolSeg = null, poseSeg = null;
 let dragManager = null, hoverAutoCollapse = null, caliper = null;
+
+let demo, handGestures, stepTransition;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const reportTool=(message,failed=false)=>{
+  $('hand-feedback').textContent=message;$('hand-feedback').classList.toggle('brush-error',failed);
+};
+function directIndicator(){
+  const toggle=$('hand-direct'),op=draftSnapshot?.operation;
+  const enabled=mode==='edit'&&!busy&&supportsDirect(op)&&sourceData?.descriptor.asset_id===draftSnapshot?.plan.asset_id;
+  toggle.disabled=!enabled;
+  if(!enabled)toggle.setAttribute('aria-pressed','false');
+  const armed=toggle.getAttribute('aria-pressed')==='true';
+  renderer?.domElement.classList.toggle('hand-armed',armed);
+  toggle.textContent=armed?'返回旋转模型':'在模型上使用'+(op?toolName(op):'工具');
+  if(mode==='edit'){
+    $('viewer-help').textContent=armed?'在选中的发丝上拖动 · Esc 取消本次操作':
+      $('selection-tool').value==='region'?'拖动旋转 · 滚轮缩放':'左键涂选 · 右键旋转 · 滚轮缩放';
+  }
+}
+function disarm(){
+  $('hand-direct').setAttribute('aria-pressed','false');directIndicator();
+}
 
 const fail = error => {
   if (diy) diy.showError(error);
@@ -378,6 +404,9 @@ function initViewer() {
     }
   });
 
+  handGestures = installGestures({canvas:renderer.domElement,host:$('hand-host'),toggle:$('hand-direct'),
+    getState:()=>({diy,mode,busy,camera,controls,inspector,sourceData,draftSnapshot,brushLocked}),
+    renderInspection:op=>renderInspection(op,{forceGuides:!!op}),report:reportTool});
   localBrush = new LocalBrush(renderer.domElement, {
     tool: $('selection-tool'),
     size: $('brush-size'),
@@ -562,6 +591,7 @@ function fittedDistance() {
 function setMode(next) {
   invalidateViewport();
   if (next !== 'edit') {
+    handGestures?.cancel();
     closeMobileSheets();
     localBrush?.cancel();
     $('selection-tool').value = 'region';
@@ -623,6 +653,7 @@ function setMode(next) {
     if (next === 'edit') toolSeg?.measure();
     if (next === 'compare') poseSeg?.measure();
   });
+  directIndicator(); demo?.onModeChange(mode);
 }
 
 function fitData(data) {
@@ -648,7 +679,7 @@ function refreshDisplayState() {
     : resultStatus;
 }
 
-function renderInspection(operationOverride) {
+function renderInspection(operationOverride, {forceGuides = false} = {}) {
   if (!sourceData || !draftSnapshot || sourceData.descriptor.asset_id !== draftSnapshot.plan.asset_id) return;
   if (mode === 'edit') invalidateViewport();
   const { selectedIndex } = draftSnapshot;
@@ -657,7 +688,7 @@ function renderInspection(operationOverride) {
     + ({ big_wavy1: '长卷发', short_curly1: '短卷发' }[sourceData.descriptor.asset_id] || catalog.asset_names?.[sourceData.descriptor.asset_id] || sourceData.descriptor.asset_id)
     + hairSourceNotice(sourceData.descriptor);
   const result = inspector.setOperation(operation, {
-    showGuides: $('inspect-guides').checked,
+    showGuides: forceGuides || $('inspect-guides').checked,
     showSelection: $('inspect-highlight').checked,
     operations: [...draftSnapshot.plan.operations.slice(0, selectedIndex), operation],
   });
@@ -736,8 +767,23 @@ async function showSource(assetId) {
 }
 
 function draftChanged(snapshot) {
-  localBrush?.cancel();
-  draftSnapshot = snapshot;
+  handGestures?.cancel();localBrush?.cancel();
+  const previous=draftSnapshot;
+  const sameStep=previous?.operation.id===snapshot.operation.id&&!snapshot.assetChanged&&previous?.operation.type===snapshot.operation.type;
+  draftSnapshot=snapshot;
+  if(!sameStep){disarm();reportTool('');}
+  renderInstrument($('hand-host'),{operation:snapshot.operation,diy,report:reportTool});
+  if(!sameStep){
+    stepTransition?.cancel();
+    if(previous&&!snapshot.assetChanged&&mode==='edit'&&!reducedMotion.matches){
+      const offset=snapshot.selectedIndex<previous.selectedIndex?-5:5;
+      stepTransition=document.querySelector('.selected-editor').animate(
+        [{opacity:.55,transform:`translateY(${offset}px)`},{opacity:1,transform:'translateY(0)'}],
+        {duration:160,easing:'cubic-bezier(.23,1,.32,1)'}
+      );
+    }
+  }
+  directIndicator();
   if (snapshot.assetChanged) {
     setMode('edit');
     showSource(snapshot.plan.asset_id);
@@ -745,6 +791,7 @@ function draftChanged(snapshot) {
     renderInspection();
   }
   if ($('workflow-example')) $('workflow-example').disabled = busy || !diy?.combinedExample;
+  demo?.onDraft(snapshot);
 }
 
 async function inspectStep() {
@@ -781,6 +828,7 @@ function updateTransport(state) {
   document.querySelectorAll('#process-milestones button[data-operation]').forEach(button => {
     button.classList.toggle('active', Number(button.dataset.operation) === state.operation.index);
   });
+  demo?.onTransport(state);
 }
 
 function setupProcess(data, { autoplay = false, keepState = false } = {}) {
@@ -1017,15 +1065,17 @@ function lock(value) {
   $('history')?.querySelectorAll('button').forEach(button => { button.disabled = value; });
   if ($('use-result-plan')) $('use-result-plan').disabled = value || !loaded;
   if ($('workflow-example')) $('workflow-example').disabled = value || !diy?.combinedExample;
+  directIndicator(); demo?.onBusy(value);
 }
 
 async function run(previewOnly = false) {
+  handGestures?.cancel();
   localBrush?.cancel();
   if (mode === 'edit' && $('selection-tool').value !== 'region' && draftSnapshot?.operation.selection?.root_brush === undefined) {
     fail(new Error('请先在头发上涂出局部选区，或切回“旋转”后按区域运行。'));
-    return;
+    return false;
   }
-  if (busy) return;
+  if (busy) return false;
   busy = true;
   diy.clearError();
   let previewLoaded = false;
@@ -1071,6 +1121,7 @@ async function run(previewOnly = false) {
       }
       await new Promise(resolve => setTimeout(resolve, 650));
     }
+    return true;
   } catch (error) {
     fail(error);
     $('job-text').textContent = '本次没有完成，请修正后重试';
@@ -1087,6 +1138,7 @@ async function run(previewOnly = false) {
       loaded.previewOnly = true;
       diy.setDisplayed(loaded);
     }
+    return false;
   } finally {
     lock(false);
     $('process-waiting').hidden = true;
@@ -1224,7 +1276,17 @@ $('brush-size').addEventListener('input', () => {
 });
 $('root-brush-radius').addEventListener('change', () => caliper?.sync());
 
+$('hand-direct').onclick = () => {
+  if ($('hand-direct').disabled) return;
+  handGestures?.cancel(); localBrush?.cancel();
+  $('selection-tool').value = 'region'; syncBrushTool(); toolSeg?.setValue('region', {silent:true});
+  const armed = $('hand-direct').getAttribute('aria-pressed') !== 'true';
+  $('hand-direct').setAttribute('aria-pressed', String(armed)); directIndicator();
+  reportTool(armed ? '在选中的发丝上拖动，松手写入本步。' : '已放下工具，可以旋转模型。');
+  demo?.onDraft(draftSnapshot);
+};
 $('selection-tool').onchange = () => {
+  handGestures?.cancel(); disarm();
   syncBrushTool();
   $('viewer-help').textContent = $('selection-tool').value === 'region'
     ? '点击发丝选区 · 拖动旋转 · 滚轮缩放'
@@ -1389,3 +1451,56 @@ requestAnimationFrame(() => {
   toolSeg?.measure();
   poseSeg?.measure();
 });
+
+// Demo initialization follows reconstruction initialization so URL rehearsals can dismiss it.
+demo = new DemoMode({
+  catalog: () => catalog, diy, request: json, validateRemote,
+  isBusy: () => busy, getMode: () => mode, setMode, view, setStage,
+  stageCount: () => loaded?.descriptor.stages.length ?? 0, player: () => player, loaded: () => loaded,
+  waitForSource: async () => {
+    if (sourceData?.descriptor.asset_id !== diy.activeAsset)
+      await showSource(diy.activeAsset);
+    if (sourceData?.descriptor.asset_id !== diy.activeAsset || !inspector)
+      throw new Error('原始头发未能载入');
+  },
+  runPreview: async () => {
+    if (!(await run(true)))
+      throw new Error('预览没有完成');
+  }, loadResult,
+  armTool: on => {
+    if (on !== ($('hand-direct').getAttribute('aria-pressed') === 'true')) {
+      if (on)
+        $('hand-direct').click();
+      else {
+        handGestures?.cancel();
+        disarm();
+      }
+    }
+  },
+  toolState: () => ({
+    available: !$('hand-direct').disabled, armed: $('hand-direct').getAttribute('aria-pressed') === 'true', name: draftSnapshot?.operation ? toolName(draftSnapshot.operation) : '工具'
+  }),
+  closeDrawer, toast: showToast, fail,
+});
+$('btn-demo').onclick = () => demo.openLauncher();
+window.hairDemo = demo;                          // for debugging from the console, like lab.js's window.hairLab
+if (params.has('demo')) {
+  await reconstruction.ready;
+  reconstruction.stopPoll();
+  reconstruction.hide();
+  if (!diy.activeAsset)
+    diy.install(catalog);
+  const value = params.get('demo'), style = params.get('style') || 'auto';
+  if (value === '1')
+    demo.openLauncher();
+  else {
+    const parts = value.split(':');
+    await demo.start({
+      source: parts[0] === 'plan' ? {
+        kind: 'plan', assetId: parts[1], template: parts.slice(2).join(':') || '__draft'
+      } : {
+        kind: 'sample', key: value
+      }, style
+    });
+  }
+}

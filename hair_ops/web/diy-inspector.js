@@ -152,11 +152,11 @@ export class DIYInspector {
     return REGION_ORDER[this.arrays.regions[this.owner[Math.floor(hit.index/2)]]];
   }
   /** Pick visible display curves, then return their ORIGINAL roots for full-asset painting. */
-  pickBrush({x,y,radius,width,height,maxCenters=24,minRootDistanceMm=1.5},camera,selection={}) {
+  pickBrush({x,y,radius,width,height,maxCenters=24,minRootDistanceMm=1.5,surface=false},camera,selection={}) {
     if(!this.enabled||!this.visibleCount||![x,y,radius,width,height].every(Number.isFinite)||radius<=0||width<=0||height<=0)return [];
     const d=this.descriptor,a=this.arrays,s=d.stages[0],points=a[s.current],offsets=a[s.offsets];
     const {root_brush:ignored,...filters}=selection;
-    const eligible=selectedSamples(d,a,filters);
+    const eligible=selectedSamples(d,a,surface?selection:filters);
     camera.updateMatrixWorld();
     const vp=new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     this.bust.updateWorldMatrix(true,false);
@@ -200,6 +200,11 @@ export class DIYInspector {
       if(Number.isFinite(headDepth)) {
         headPoint.set(pointer.x,pointer.y,headDepth).unproject(camera);
         if(ray.ray.origin.distanceTo(headPoint)+.004<ray.ray.origin.distanceTo(worldPoint))continue;
+      }
+      if(surface){
+        const start=offsets[candidate.sample],lengths=curveLengths(points,start,offsets[candidate.sample+1]);
+        const along=lengths[j-start]*(1-t)+lengths[j-start+1]*t;
+        return [{point:worldPoint.toArray(),along,length:lengths.at(-1)}];
       }
       const root=offsets[candidate.sample]*3,center=[points[root]*1000,points[root+1]*1000,points[root+2]*1000];
       if(centers.some(previous=>((previous[0]-center[0])/1000)**2+((previous[1]-center[1])/1000)**2+((previous[2]-center[2])/1000)**2<spacing*spacing))continue;
