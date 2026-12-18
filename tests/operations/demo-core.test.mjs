@@ -75,3 +75,15 @@ test('track steps and plan operations map by id, the combined perm step and the 
   assert.equal(d.planIndexToTrackStep([], ops, 2), -1);
   assert.equal(d.planIndexToTrackStep(steps, ops, 9), 1);
 });
+
+test('manual note names what a planner sample leaves to its playback', () => {
+  const cuts = {editable_plan: {operations: [{type: 'cut_lifted'}]}};
+  assert.equal(d.sampleManualNote({...cuts, has_styling: true, has_dry_trim: true, perm: false}),
+    '手动只含 1 步剪发，吹干定型、干剪修形只在自动回放里；「结果」看的是回放里的剪前 / 剪后');
+  // with a perm the film has no blow-dry, only the dry trim is left out
+  assert.match(d.sampleManualNote({editable_plan: {operations: [{type: 'cut_length'}, {type: 'perm'}, {type: 'perm'}]},
+    has_styling: true, has_dry_trim: true, perm: true}), /^手动只含 1 步剪发和 2 步烫发，干剪修形只在/);
+  assert.equal(d.sampleManualNote({...cuts, has_styling: false, has_dry_trim: false}), '');
+  assert.equal(d.sampleManualNote(null), '');
+  assert.equal(d.sampleManualNote({editable_plan: null}), '');
+});

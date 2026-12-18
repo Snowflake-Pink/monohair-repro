@@ -141,3 +141,32 @@ test('auto for a plan prefers the hand playback, falls back to the workbench ani
   m.autoViewChoice = 'hands';
   assert.equal(m.autoView, 'hands');
 });
+
+test('the result of an unedited sample in manual is its playback, not a preview of the cut-only plan', async () => {
+  const d = workbench();
+  const calls = [];
+  const m = mode({diy: d, isBusy: () => false, fail: e => { throw e; }});
+  m.style = 'manual';
+  m.position = 1;
+  m.sample = {canAuto: true};
+  m.adopted = planFingerprint(d.plan);
+  m.ensurePreview = async () => calls.push('preview');
+  m.enterStyle = async (style, index) => { calls.push([style, index]); m.position = 9; };
+  assert.equal(m.sampleUnchanged, true);
+  await m.navigate('result', () => {});
+  assert.deepEqual(calls, [['auto', 'result']]);
+  assert.equal(m.position, 9);                                // left as the playback put it
+
+  calls.length = 0;                                           // once edited, the result is the edited plan's own
+  const edited = d.plan;
+  edited.operations[0].height_below_nose_mm += 10;
+  d.commit(edited);
+  assert.equal(m.sampleUnchanged, false);
+  m.host.player = () => ({pause() {}});
+  m.host.setMode = x => calls.push(['mode', x]);
+  m.host.setStage = () => {};
+  m.host.stageCount = () => 2;
+  await m.navigate('result', () => {});
+  assert.deepEqual(calls, ['preview', ['mode', 'compare']]);
+  assert.equal(m.position, 'result');
+});

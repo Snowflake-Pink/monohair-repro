@@ -1,4 +1,4 @@
-import { demoStepsForPlan, demoStepsForTrack, planFingerprint, stepAfter, keyAction, mapTrackStepToPlan, launcherModel, handTrackPlan, trackStepToPlanIndex, planIndexToTrackStep } from './demo-core.mjs';
+import { demoStepsForPlan, demoStepsForTrack, planFingerprint, stepAfter, keyAction, mapTrackStepToPlan, launcherModel, handTrackPlan, trackStepToPlanIndex, planIndexToTrackStep, sampleManualNote } from './demo-core.mjs';
 import { templateInfo, ASSET_LABELS } from './diy-workbench.js';
 import { OP_LABELS } from './diy-core.mjs';
 import { DemoTrackView } from './demo-track-view.js';
@@ -239,7 +239,7 @@ export class DemoMode {
     for (const s of this.model.samples)
       samples.append(add({
         kind: 'sample', key: s.key
-      }, s.title, `${s.steps} 步 · ${s.canAuto ? '3D 自动回放 ' : ''}${s.canManual ? '可动手剪' : ''}`, s.poster));
+      }, s.title, `${s.steps} 步 · ${s.canAuto ? '3D 自动回放 ' : ''}${s.canManual ? (s.kind === 'restyle' ? '可动手剪（只含剪烫步骤）' : '可动手剪') : ''}`, s.poster));
     root.append(samples);
     if (this.sampleError)
       root.append(el('p', {
@@ -319,6 +319,7 @@ export class DemoMode {
       this.sample = source.kind === 'sample' ? cap : null;
       this.adopted = null;
       this.sampleSteps = null;
+      this.sampleNote = '';
       this.position = 0;
       this.title = this.sample?.title || (source.template === '__draft' ? '当前草稿' : templateInfo(source.template).title);
       if (source.kind === 'plan') {
@@ -364,8 +365,10 @@ export class DemoMode {
     if (style === 'manual') {
       let i = index === 'result' ? d.plan?.operations.length - 1 : index;
       if (this.sample && !this.adopted) {
-        const plan = this.sample.kind === 'editor' ? await h.request(`/restyle/${encodeURIComponent(this.sample.trackId)}/plan.json`) : (await h.request(`/api/restyle/jobs/${encodeURIComponent(this.sample.planId)}`)).summary?.editable_plan;
+        const summary = this.sample.kind === 'editor' ? null : (await h.request(`/api/restyle/jobs/${encodeURIComponent(this.sample.planId)}`)).summary;
+        const plan = summary ? summary.editable_plan : await h.request(`/restyle/${encodeURIComponent(this.sample.trackId)}/plan.json`);
         check();
+        this.sampleNote = sampleManualNote(summary);
         if (!plan)
           throw new Error('这个样例没有可编辑方案');
         await d.adopt(plan);
@@ -424,6 +427,10 @@ export class DemoMode {
   // shows in the workbench's animation, so a plan with dye starts there unless the presenter picked otherwise.
   get autoView() {
     return this.autoViewChoice || (this.host.diy.plan?.operations.some(op => op.type === 'dye') ? 'process' : 'hands');
+  }
+  // A sample loaded for cutting by hand whose plan has not been edited since: its playback is still its result.
+  get sampleUnchanged() {
+    return !!(this.sample?.canAuto && this.adopted && this.adopted === planFingerprint(this.host.diy.plan));
   }
   get showingHands() {
     return this.usingTrack && this.trackKind === 'plan';
@@ -560,6 +567,11 @@ export class DemoMode {
       this.track.player.show('play');
       this.track.player.seek(this.steps[position].start + .02);
       this.track.player.play();
+    }
+    else if (position === 'result' && this.sampleUnchanged) {
+      // The editable plan lacks the blow-dry and dry trim, so its own preview would not be the sample's result.
+      await this.enterStyle('auto', 'result', check);
+      return;
     }
     else if (position === 'result') {
       await this.ensurePreview();
@@ -724,7 +736,7 @@ export class DemoMode {
     this.steps.forEach((s, i) => step(s, i));
     if (!this.usingTrack)
       step({
-        label: '结果'
+        label: '结果', title: this.sampleUnchanged ? '跳到样例回放里的剪前 / 剪后' : '剪前 / 剪后对比'
       }, 'result');
     if (this.style === 'auto' && this.trackKind !== 'sample') {
       for (const [view, label] of [['process', '工作台动画'], ['hands', '3D 手部演示']]) {
@@ -752,7 +764,7 @@ export class DemoMode {
       cut_plane: '点「拿起剪刀」，在头发上拖动定剪线，松手写入本步', cut_length: '点「拿起剪刀」，拖到发丝上定保留长度', perm: '点「拿起卷杠」，拖到发尾定卷烫范围', dye: '点「拿起染刷」，在头发上涂出要染的发束'
     };
     const hint = el('p', {
-      id: 'demo-hint', role: 'status', textContent: this.error || (blocked ? this.progressNote || '正在计算预览，约 20–30 秒…' : this.style === 'manual' ? (hints[this.snapshot?.operation.type] || '这一步用右侧参数调节，再点「完成本步」') : ['点击步骤跳转 · 空格播放或暂停', this.notice].filter(Boolean).join(' · '))
+      id: 'demo-hint', role: 'status', textContent: this.error || (blocked ? this.progressNote || '正在计算预览，约 20–30 秒…' : this.style === 'manual' ? [hints[this.snapshot?.operation.type] || '这一步用右侧参数调节，再点「完成本步」', this.sample && this.adopted ? this.sampleNote : ''].filter(Boolean).join(' · ') : ['点击步骤跳转 · 空格播放或暂停', this.notice].filter(Boolean).join(' · '))
     });
     const scroll = this.bar.querySelector('#demo-steps')?.scrollLeft || 0;
     this.bar.replaceChildren(el('canvas', {

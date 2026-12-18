@@ -97,3 +97,17 @@ export function planIndexToTrackStep(steps, ops, i) {
   }
   return -1;
 }
+
+// What cutting a planner sample by hand leaves out. Its editable plan keeps the cuts and perms; the blow-dry along the
+// target's flow (filmed only when there is no perm) and the dry trim with per-strand length maps exist only in the
+// sample's playback. '' when nothing is left out.
+export function sampleManualNote(summary) {
+  const ops = summary?.editable_plan?.operations;
+  if (!ops)
+    return '';
+  const left = [summary.has_styling && !summary.perm && '吹干定型', summary.has_dry_trim && '干剪修形'].filter(Boolean);
+  if (!left.length)
+    return '';
+  const perms = ops.filter(op => op.type === 'perm').length;
+  return `手动只含 ${ops.length - perms} 步剪发${perms ? `和 ${perms} 步烫发` : ''}，${left.join('、')}只在自动回放里；「结果」看的是回放里的剪前 / 剪后`;
+}
