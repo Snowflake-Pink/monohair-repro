@@ -99,7 +99,7 @@
               },
               "height_below_nose_mm": {
                 "type": "number",
-                "minimum": 0,
+                "minimum": -600,
                 "maximum": 600
               },
               "slope": {

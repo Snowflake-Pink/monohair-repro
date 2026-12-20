@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {buildProcess,operationAt,sampleOperation,clamp,smooth,unit} from './process-core.mjs';
+import {strandDisplayOrder,strandLineIndices,strandsForDensity} from './strand-render-core.mjs';
+import {DenseProcessHair} from './dense-process-hair.js';
 
 const v=a=>new THREE.Vector3(...a);
 const skin=(color,metalness=0,roughness=.5)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
@@ -45,14 +47,39 @@ export class ProcessPlayer {
   constructor(scene,onUpdate) {
     this.root=new THREE.Group();this.root.name='Operation choreography';scene.add(this.root);this.root.visible=false;
     this.scene=scene;this.onUpdate=onUpdate;this.playing=false;this.time=0;this.speed=1;this.enabled=false;
+    this.density=100;
+    this.showTail=track=>this.display.rank[track.sampleIndex]<this.visibleCount;
     this.scissors=scissors();this.iron=curlingIron();this.brush=dyeBrush();this.root.add(this.scissors,this.iron,this.brush);
     this.detailCamera=new THREE.OrthographicCamera(-.1,.1,.08,-.08,.001,3);this.detailCamera.layers.set(1);this.detailCamera.up.set(0,0,1);
   }
   setData(descriptor,arrays,plan,manifest) {
-    this.process=buildProcess(descriptor,arrays,plan,manifest);this.time=0;this.playing=false;this.operation=null;this.dirty=true;
+    this.denseHair?.clear();
+    this.display=strandDisplayOrder(arrays.strand_ids);
+    this.totalStrands=descriptor.total_strands;
+    const dense=arrays.strand_ids.length>12000;
+    this.denseHair=dense?new DenseProcessHair(this.root,descriptor,arrays,this.display.order):null;
+    const toolSamples=dense?this.display.order.subarray(0,2000):null;
+    this.process=buildProcess(descriptor,arrays,plan,manifest,toolSamples);this.time=0;this.playing=false;this.operation=null;this.dirty=true;
     this.update();return this.process;
   }
-  setEnabled(enabled){this.enabled=enabled;this.root.visible=enabled;if(!enabled)this.playing=false;this.dirty=true;this.update();}
+  setDensity(percent) {
+    this.density=percent;
+    if(!this.display||!this.hair)return;
+    this.visibleCount=Math.min(this.display.order.length,strandsForDensity(this.totalStrands,percent));
+    if(this.denseHair)this.denseHair.setVisibleCount(this.visibleCount);
+    else this.hair.geometry.setDrawRange(0,this.hairEnds[this.visibleCount]);
+    this.dirty=true;
+  }
+  setEnabled(enabled) {
+    this.enabled=enabled;this.root.visible=enabled;this.dirty=true;
+    if(!enabled){
+      this.playing=false;
+      this.denseHair?.clear();
+      if(this.denseHair)this.operation=null;
+      return;
+    }
+    this.update();
+  }
   play(){if(!this.process)return;if(this.time>=this.process.duration)this.time=0;this.playing=true;this.dirty=true;}
   pause(){this.playing=false;this.dirty=true;this.update();}
   seek(seconds){if(!this.process)return;this.time=clamp(seconds,0,this.process.duration);this.dirty=true;this.update();}
@@ -60,10 +87,19 @@ export class ProcessPlayer {
   rebuild(operation) {
     for(const object of [this.hair,this.tails,this.focus,this.guide])if(object)free(object);
     this.operation=operation;
-    const positions=new Float32Array(operation.vertexCount*3),indices=[];
-    for(const track of operation.tracks)for(let j=0;j<track.n-1;j++)indices.push(track.offset+j,track.offset+j+1);
-    const hairGeometry=lineGeometry(positions,indices);hairGeometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(positions.length),3).setUsage(THREE.DynamicDrawUsage));
+    const positions=new Float32Array(operation.vertexCount*3);
+    const hairGeometry=lineGeometry(positions);
+    hairGeometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(positions.length),3).setUsage(THREE.DynamicDrawUsage));
+    if(this.denseHair)this.denseHair.setOperation(operation,this.process.center);
+    else {
+      const offsets=Uint32Array.from([...operation.tracks.map(track=>track.offset),operation.vertexCount]);
+      const {indices,ends}=strandLineIndices(offsets,this.display.order);
+      this.hairEnds=ends;
+      hairGeometry.setIndex(new THREE.BufferAttribute(indices,1));
+    }
     this.hair=new THREE.LineSegments(hairGeometry,new THREE.LineBasicMaterial({color:0xffffff,vertexColors:true,transparent:true,opacity:.95}));this.hair.frustumCulled=false;this.root.add(this.hair);
+    this.hair.visible=!this.denseHair;
+    this.setDensity(this.density);
     this.tailPositions=new Float32Array(Math.max(1,operation.tracks.filter(t=>t.changed).length)*40*2*3);
     const tailGeometry=lineGeometry(this.tailPositions);tailGeometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(this.tailPositions.length),3).setUsage(THREE.DynamicDrawUsage));
     this.tails=new THREE.LineSegments(tailGeometry,new THREE.LineBasicMaterial({color:0xffffff,vertexColors:true,transparent:true,opacity:.87}));this.tails.frustumCulled=false;this.root.add(this.tails);
@@ -81,23 +117,25 @@ export class ProcessPlayer {
     }
   }
   update() {
-    if(!this.process)return;
+    if(!this.process||!this.enabled)return;
     const current=operationAt(this.process,this.time),operation=current.operation;
     if(operation!==this.operation)this.rebuild(operation);
+    this.denseHair?.update(operation,current.local);
     const positions=this.hair.geometry.attributes.position.array;
-    const result=sampleOperation(operation,current.local,positions,this.tailPositions,this.hair.geometry.attributes.color.array,this.tails.geometry.attributes.color.array);
+    const result=sampleOperation(operation,current.local,positions,this.tailPositions,this.hair.geometry.attributes.color.array,this.tails.geometry.attributes.color.array,this.showTail);
     this.hair.geometry.attributes.color.needsUpdate=true;this.tails.geometry.attributes.color.needsUpdate=true;
     this.hair.geometry.attributes.position.needsUpdate=true;this.tails.geometry.attributes.position.needsUpdate=true;this.tails.geometry.setDrawRange(0,result.tailCount);
     const {phase,active}=result;
     const showTool=!!active&&!current.complete&&current.local<operation.intro+operation.groups.length*operation.interval;
-    this.scissors.visible=showTool&&!operation.isPerm&&!operation.isDye;this.iron.visible=showTool&&operation.isPerm;this.brush.visible=showTool&&operation.isDye;this.focus.visible=showTool;
+    const showFocus=showTool&&this.visibleCount>0;
+    this.scissors.visible=showTool&&!operation.isPerm&&!operation.isDye;this.iron.visible=showTool&&operation.isPerm;this.brush.visible=showTool&&operation.isDye;this.focus.visible=showFocus;
     if(this.guide)this.guide.visible=!current.complete;
     this.focusPoint=null;
     if(active&&showTool) {
-      this.updateFocus(operation,phase.group,active,positions);
+      if(showFocus)this.updateFocus(operation,phase.group,active,positions);
       if(operation.isDye)this.positionBrush(active,phase.u);else if(operation.isPerm)this.positionIron(active,phase.u);else this.positionScissors(active,phase.u);
     }
-    this.dirty=false;this.onUpdate?.({...current,phase,active,time:this.time,duration:this.process.duration,playing:this.playing,showTool});
+    this.dirty=false;this.onUpdate?.({...current,phase,active,time:this.time,duration:this.process.duration,playing:this.playing,showTool,showFocus});
   }
   updateFocus(operation,groupIndex,active,positions) {
     const group=operation.groups[groupIndex]||[],focus=group.slice().sort((a,b)=>{
@@ -165,7 +203,7 @@ export class ProcessPlayer {
   }
   setDetailScale(width){this.detailCamera.left=-width/2;this.detailCamera.right=width/2;this.detailCamera.top=width*.39;this.detailCamera.bottom=-width*.39;this.detailCamera.updateProjectionMatrix();}
   renderDetail(renderer,width,height,size) {
-    if(!this.enabled||!this.focusPoint)return;
+    if(!this.enabled||!this.focusPoint||!this.visibleCount)return;
     const insetWidth=size.width,insetHeight=size.height,x=width-insetWidth-18,y=46;
     renderer.setViewport(x,y,insetWidth,insetHeight);renderer.setScissor(x,y,insetWidth,insetHeight);renderer.setClearColor(0x142126,1);renderer.clear();renderer.render(this.scene,this.detailCamera);renderer.setClearColor(0x000000,0);
   }

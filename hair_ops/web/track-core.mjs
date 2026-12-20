@@ -2,6 +2,7 @@
 // the film's timeline and camera, where the comb, the hand, the scissors and the rods are at a moment, and the words
 // that go with it. Ported from hair_ops/film/{scene,render,perm,overlay}.py; the numbers must stay the same as there.
 
+export const CURVES_PER_ROW = 32;
 export const TEX_W = 1024;                       // per-strand state textures are this wide, one texel per strand
 export const FLAGS = {SELECTED: 1, CUT: 2, MOVING: 4, HELD: 8, CLIPPED: 16, PERM: 32, PERMED: 64};
 const TYPES = {float32: Float32Array, int16: Int16Array, uint8: Uint8Array, uint32: Uint32Array};
@@ -80,12 +81,12 @@ export class Track {
   shape(name) { return this.m.arrays[name].shape; }
 }
 
-// Curves come as int16 offsets from the root, delta-coded along the strand. The texture holds 16 strands per row.
+// Curves come as int16 offsets from the root, delta-coded along the strand. The texture packs several strands into each row.
 export function curveTexture(delta, roots, count, samples, metres) {
-  const width = 16 * samples, rows = Math.ceil(count / 16), data = new Float32Array(width * rows * 4);
+  const width = CURVES_PER_ROW * samples, rows = Math.ceil(count / CURVES_PER_ROW), data = new Float32Array(width * rows * 4);
   const acc = new Int16Array(3);
   for (let id = 0, i = 0; id < count; id++) {
-    let at = (Math.floor(id / 16) * width + (id % 16) * samples) * 4;
+    let at = (Math.floor(id / CURVES_PER_ROW) * width + (id % CURVES_PER_ROW) * samples) * 4;
     acc[0] = acc[1] = acc[2] = 0;
     const rx = roots[id * 4], ry = roots[id * 4 + 1], rz = roots[id * 4 + 2];
     for (let k = 0; k < samples; k++, at += 4) {

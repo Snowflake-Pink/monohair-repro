@@ -1,10 +1,11 @@
 // The 3D step player: a track (python -m hair_ops.film.track) drawn with WebGL2. It runs the film renderer's shaders
 // (hair_ops/film/render.py): every strand's motion is computed in the vertex shader from per-strand textures, lit with
 // a Kajiya-Kay style model and shadowed by a deep opacity map; comb, hand, scissors and rods are small meshes placed
-// per frame. Differences from the film: a strand is drawn as 64 points spread evenly over the length it has now (so a
-// long strand cut short stays smooth), and the camera can be taken over by the viewer.
-import {FLAGS, TEX_W, Track, cameraAt, curveTexture, guides, identity, lights, moment, project, shading, stage, staticState,
+// per frame. Points are spread over the remaining length and the line resolution scales with the visible strand count.
+import {CURVES_PER_ROW, FLAGS, TEX_W, Track, cameraAt, curveTexture, guides, identity, lights, moment, project, shading, stage, staticState,
         strandTexture, viewOf} from './track-core.mjs';
+
+import {strandDisplayOrder, strandsForDensity} from './strand-render-core.mjs';
 
 const POINTS = 64, TAIL_POINTS = 12;
 const UNITS = {s_root: 0, s_a: 1, s_b: 2, s_c: 3, s_d: 4, s_e: 5, s_curve: 6, s_zone: 7, s_first: 8, s_opacity: 9, s_mesh: 10, s_photo: 11,
@@ -16,7 +17,9 @@ uniform sampler2D s_root, s_a, s_b, s_c, s_d, s_e, s_curve, s_zone, s_p, s_q, s_
 uniform float u_time, u_unwind;
 uniform vec2 u_clip;
 uniform vec3 u_head_c, u_head_r;
-layout(location = 0) in vec2 in_sid;                  // fraction along the strand, strand index
+layout(location = 0) in uint strandId;
+layout(location = 1) in float pointIndex;
+uniform float u_segments;
 struct Strand {
     int id; vec3 root; float seed; vec3 dir; float t_lift; float kb; float ka; int flags; float len;
     float t_cut; float t_rel; float comb; float cmax; vec3 squeeze; float sf; vec3 bun; float t_drop;
@@ -24,7 +27,7 @@ struct Strand {
 ivec2 strand_uv(int id) { return ivec2(id % ${TEX_W}, id / ${TEX_W}); }
 Strand fetch_strand() {
     Strand S;
-    S.id = int(in_sid.y + .5);
+    S.id = int(strandId);
     ivec2 uv = strand_uv(S.id);
     vec4 r = texelFetch(s_root, uv, 0), a = texelFetch(s_a, uv, 0), b = texelFetch(s_b, uv, 0), c = texelFetch(s_c, uv, 0);
     S.root = r.xyz; S.seed = r.w; S.dir = a.xyz; S.t_lift = a.w;
@@ -40,13 +43,13 @@ Strand fetch_strand() {
 vec3 curve_at(int id, float s, float len) {           // the strand's natural shape at arc length s
     float x = clamp(s / max(len, 1e-5), 0., 1.) * 63.;
     int k = min(int(x), 62);
-    ivec2 a = ivec2((id % 16) * 64 + k, id / 16);
+    ivec2 a = ivec2((id % ${CURVES_PER_ROW}) * 64 + k, id / ${CURVES_PER_ROW});
     return mix(texelFetch(s_curve, a, 0).xyz, texelFetch(s_curve, a + ivec2(1, 0), 0).xyz, x - float(k));
 }
 vec3 post_at(int id, float s, float len) {            // the settled shape after styling or a perm, over the kept length
     float x = clamp(s / max(len, 1e-5), 0., 1.) * 63.;
     int k = min(int(x), 62);
-    ivec2 a = ivec2((id % 16) * 64 + k, id / 16);
+    ivec2 a = ivec2((id % ${CURVES_PER_ROW}) * 64 + k, id / ${CURVES_PER_ROW});
     return mix(texelFetch(s_post, a, 0).xyz, texelFetch(s_post, a + ivec2(1, 0), 0).xyz, x - float(k));
 }
 float ease(float x) { x = clamp(x, 0., 1.); return x * x * (3. - 2. * x); }
@@ -138,7 +141,7 @@ void main() {
     bool cut = (S.flags & 2) != 0 && u_time >= S.t_cut;
     bool permed = (S.flags & 64) != 0, perming = (S.flags & 32) != 0;
     float keep = cut ? S.ka : S.kb;
-    float s = in_sid.x * keep;                        // the points of a strand spread over the length it has now
+    float s = (pointIndex / u_segments) * keep;                        // the points of a strand spread over the length it has now
     float post_len = permed ? texelFetch(s_p, strand_uv(S.id), 0).w : 1.;
     vec3 p = shape(S, s, permed, perming, post_len);
     float h = min(.004, .5 * keep), near = s < h ? s + h : s - h;
@@ -162,7 +165,7 @@ void main() {
     if ((S.flags & 2) == 0 || tau < 0. || tau > u_fall) {
         gl_Position = vec4(2., 2., 2., 1.); v_info = vec4(0.); v_pos = vec3(0.); v_tan = vec3(0., 0., 1.); return;
     }
-    float s = mix(S.ka, S.kb, in_sid.x);                // the points of a tail spread over the piece cut off
+    float s = mix(S.ka, S.kb, pointIndex / u_segments);                // the points of a tail spread over the piece cut off
     bool permed = (S.flags & 64) != 0;
     float post_len = permed ? texelFetch(s_p, strand_uv(S.id), 0).w : 1.;
     vec3 nat = permed ? post_at(S.id, s, post_len) : curve_at(S.id, s, S.len);
@@ -355,22 +358,27 @@ class Program {
 class HairSet {
   constructor(gl, count) {
     this.gl = gl; this.count = count; this.rows = Math.max(1, Math.ceil(count / TEX_W)); this.tex = {}; this.loaded = null;
-    const strip = (points) => {
-      const sid = new Float32Array(count * points * 2), index = new Uint32Array(count * (points - 1) * 2);
-      for (let id = 0, v = 0, i = 0; id < count; id++) for (let k = 0; k < points; k++, v++) {
-        sid[v * 2] = k / (points - 1); sid[v * 2 + 1] = id;
-        if (k < points - 1) { index[i++] = v; index[i++] = v + 1; }
-      }
-      const vao = gl.createVertexArray(), vbo = gl.createBuffer(), ibo = gl.createBuffer();
+    this.order = strandDisplayOrder(Uint32Array.from({length: count}, (_, index) => index)).order;
+    this.pointBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.pointBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from({length: POINTS}, (_, index) => index), gl.STATIC_DRAW);
+    const strip = (data, usage) => {
+      const vao = gl.createVertexArray(), vbo = gl.createBuffer();
       gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, sid, gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribIPointer(0, 1, gl.UNSIGNED_INT, 0, 0);
+      gl.vertexAttribDivisor(0, 1);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.pointBuffer);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
       gl.bindVertexArray(null);
-      return {vao, vbo, ibo, indices: index.length};
+      return {vao, vbo};
     };
-    this.hair = strip(POINTS);
-    this.tail = strip(TAIL_POINTS); this.tail.indices = 0;
+    this.hair = strip(this.order, gl.STATIC_DRAW);
+    this.tail = strip(new Uint32Array(0), gl.DYNAMIC_DRAW);
+    this.tail.ranks = [];
   }
   texture(name, data, width, rows) {
     const gl = this.gl;
@@ -380,7 +388,8 @@ class HairSet {
       for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
     }
     gl.bindTexture(gl.TEXTURE_2D, this.tex[name]);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, width, rows, 0, gl.RGBA, gl.FLOAT, data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, name === 'curve' || name === 'post' ? gl.RGBA16F : gl.RGBA32F,
+                  width, rows, 0, gl.RGBA, gl.FLOAT, data);
   }
   state(values) {                                // rows of four floats per strand, by texture name
     for (const [name, rowsOfFour] of Object.entries(values)) {
@@ -389,21 +398,40 @@ class HairSet {
     }
   }
   tails(mask) {                                  // the strands whose cut ends fall in this step
-    const gl = this.gl, per = (TAIL_POINTS - 1) * 2, index = [];
-    for (let id = 0; id < this.count; id++) if (mask[id]) for (let k = 0; k < TAIL_POINTS - 1; k++) index.push(id * TAIL_POINTS + k, id * TAIL_POINTS + k + 1);
-    gl.bindVertexArray(this.tail.vao);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.tail.ibo); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint32Array.from(index), gl.DYNAMIC_DRAW);
-    gl.bindVertexArray(null);
-    this.tail.indices = index.length; void per;
+    const gl = this.gl, ids = [], ranks = [];
+    this.order.forEach((id, rank) => {
+      if (mask[id]) {
+        ids.push(id);
+        ranks.push(rank);
+      }
+    });
+    this.tail.ranks = ranks;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tail.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, Uint32Array.from(ids), gl.DYNAMIC_DRAW);
+  }
+  tailCount(visibleCount) {
+    const ranks = this.tail.ranks;
+    let lo = 0, hi = ranks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (ranks[mid] < visibleCount) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
   }
   bind() {
     const gl = this.gl;
     for (const [name, texture] of Object.entries(this.tex)) { gl.activeTexture(gl.TEXTURE0 + UNITS['s_' + name]); gl.bindTexture(gl.TEXTURE_2D, texture); }
+    if (!this.tex.post) {
+      gl.activeTexture(gl.TEXTURE0 + UNITS.s_post);
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.curve);
+    }
   }
   dispose() {
     const gl = this.gl;
     for (const texture of Object.values(this.tex)) gl.deleteTexture(texture);
-    for (const part of [this.hair, this.tail]) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.vbo); gl.deleteBuffer(part.ibo); }
+    for (const part of [this.hair, this.tail]) { gl.deleteVertexArray(part.vao); gl.deleteBuffer(part.vbo); }
+    gl.deleteBuffer(this.pointBuffer);
   }
 }
 
@@ -415,6 +443,7 @@ export class TrackPlayer {
     this.canvas = canvas; this.gl = gl; this.onFrame = onFrame; this.shadowSize = shadowSize;
     this.shadows = Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     this.track = null; this.time = 0; this.playing = false; this.rate = 1; this.showing = 'play'; this.follow = true;
+    this.density = null;
     this.free = null; this.dirty = true; this.disposed = false; this.meshes = {}; this.sets = {};
     const program = (vs, fs, name) => new Program(gl, vs, fs, name);
     this.p = {hair: program(HAIR_VS, HAIR_FS, 'hair'), tail: program(TAIL_VS, HAIR_FS, 'tail'),
@@ -495,7 +524,7 @@ export class TrackPlayer {
       const post = curveTexture(await track.array('post'), root, n, m.curve_samples, m.post_scale);
       main.texture('post', post.data, post.width, post.rows);
       [permed, postLength] = await Promise.all([track.array('permed'), track.array('post_length')]);
-    } else main.texture('post', natural.data, natural.width, natural.rows);
+    }
     main.state({root});
     const colours = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) if (zone[i] !== 255) {
@@ -518,7 +547,7 @@ export class TrackPlayer {
     if (m.target) {
       const [troot, tlength, tcurve] = await Promise.all(['target.root', 'target.length', 'target.curve'].map(name => track.array(name)));
       const set = new HairSet(gl, m.target.strands), shape = curveTexture(tcurve, troot, m.target.strands, m.curve_samples, m.target.curve_scale);
-      set.texture('curve', shape.data, shape.width, shape.rows); set.texture('post', shape.data, shape.width, shape.rows);
+      set.texture('curve', shape.data, shape.width, shape.rows);
       const empty = new Float32Array(m.target.strands * 4);
       set.state({root: troot, zone: empty, d: empty, e: empty, p: empty, q: empty, w: empty, ...staticState(tlength, tlength, never)});
       this.sets.target = set;
@@ -564,6 +593,14 @@ export class TrackPlayer {
 
   // ---- controls --------------------------------------------------------------------------------------------
   get duration() { return this.m ? this.m.duration : 0; }
+  setDensity(percent) { this.density = percent; this.dirty = true; }
+  densityStats() {
+    const item = this.showing === 'target' && this.m?.target ? this.m.target : this.m;
+    if (!item) return null;
+    const total = item.total_strands ?? item.strands;
+    return {total, available: item.strands,
+            visible: Math.min(item.strands, this.density == null ? item.strands : strandsForDensity(total, this.density))};
+  }
   seek(t) { this.time = Math.min(Math.max(t, 0), this.duration); this.dirty = true; }
   play() { if (this.time >= this.duration - .05) this.time = 0; this.playing = true; this.showing = 'play'; this.dirty = true; }
   pause() { this.playing = false; this.dirty = true; }
@@ -655,26 +692,33 @@ export class TrackPlayer {
       const key = at.step ? 'step' + at.step.index : this.showing === 'before' || at.kind === 'intro' || at.kind === 'sections' || !m.steps.length ? 'original' : 'final';
       if (main.loaded !== key) {
         if (at.step) { main.state(this.states.steps[at.step.index].values); main.tails(this.states.steps[at.step.index].tails); }
-        else { main.state(this.states[key]); main.tail.indices = 0; }
+        else { main.state(this.states[key]); main.tail.ranks = []; }
         main.loaded = key;
       }
     }
     const camera = this.camera(), V = viewOf(camera, this.canvas.width / this.canvas.height), L = lights(m, V);
-    const tails = set === main && at.step && main.tail.indices > 0;
+    const {visible} = this.densityStats();
+    const tails = set === main && at.step ? main.tailCount(visible) : 0;
+    const points = Math.max(20, Math.min(POINTS, Math.floor(1500000 / Math.max(visible, 1))));
     const props = set === main ? stage(m, at.step, at.local, V.eye) : [];
     const shade = shading(m, at);
     const common = {u_time: at.local, u_unwind: C.UNWIND, u_clip: C.CLIP, u_fall: C.FALL, u_head: m.head, u_head_c: m.head_center, u_head_r: m.head_radii,
                     u_floor: m.floor_z, u_eye: V.eye, u_key: L.key, u_fill: L.fill, u_rim: L.rim, u_light: L.light, u_range: L.range,
                     u_layers: C.LAYERS, u_density: 1, u_texel: 1 / this.shadowSize, u_shadows: this.shadows ? 1 : 0,
-                    u_alpha: .05 * (this.shadowSize / 2048) * 173000 / Math.max(set.count, 1)};
+                    u_alpha: .05 * (this.shadowSize / 2048) * 173000 / Math.max(Math.min(visible, 24000), 1)};
     for (const program of Object.values(P)) program.set(common);
     set.bind();
     const drawHair = (program, tailProgram, mvp, extra = {}) => {
-      program.set({u_mvp: mvp, ...extra});
-      gl.bindVertexArray(set.hair.vao); gl.drawElements(gl.LINES, set.hair.indices, gl.UNSIGNED_INT, 0);
+      const cameraPass = program === P.hair;
+      const drawCount = cameraPass ? visible : Math.min(visible, 24000);
+      const segments = cameraPass ? points : Math.min(points, 24);
+      program.set({u_mvp: mvp, u_segments: segments - 1, ...extra});
+      gl.bindVertexArray(set.hair.vao);
+      gl.drawArraysInstanced(gl.LINE_STRIP, 0, segments, drawCount);
       if (tails) {
-        tailProgram.set({u_mvp: mvp, ...extra});
-        gl.bindVertexArray(set.tail.vao); gl.drawElements(gl.LINES, set.tail.indices, gl.UNSIGNED_INT, 0);
+        tailProgram.set({u_mvp: mvp, u_segments: TAIL_POINTS - 1, ...extra});
+        gl.bindVertexArray(set.tail.vao);
+        gl.drawArraysInstanced(gl.LINE_STRIP, 0, TAIL_POINTS, cameraPass ? tails : set.tailCount(drawCount));
       }
     };
     const drawMesh = (program, mesh, values) => { program.set(values); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, mesh.count); };

@@ -40,6 +40,16 @@ test('cut happens at blade closure and the detached tail falls deterministically
   assert.ok(tails[2]<op.tracks[0].cutPoint[2]);
 });
 
+test('hiding a strand also hides its detached tail without changing animation geometry',()=>{
+  const f=fixture(),op=buildProcess(f.descriptor,f.arrays,f.plan).operations[0];
+  const positions=new Float32Array(op.vertexCount*3),tails=new Float32Array(10000);
+  const time=op.intro+.5*op.interval+.03;
+  assert.ok(sampleOperation(op,time,positions,tails).tailCount>0);
+  const expected=positions.slice();
+  assert.equal(sampleOperation(op,time,positions,tails,null,null,track=>track.id!==7).tailCount,0);
+  equalWithin(positions,expected);
+});
+
 test('perming returns the computed rest result after release and never edits an unselected strand',()=>{
   const f=fixture(),process=buildProcess(f.descriptor,f.arrays,f.plan),op=process.operations[1],p=new Float32Array(op.vertexCount*3);
   assert.deepEqual(op.tracks.filter(t=>t.changed).map(t=>t.id),[7]);

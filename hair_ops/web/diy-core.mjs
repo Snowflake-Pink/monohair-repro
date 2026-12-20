@@ -21,7 +21,7 @@ const copy = value => JSON.parse(JSON.stringify(value));
 const fault = text => { throw new Error(text); };
 const NUMBER_FIELDS = {
   min_keep_length_mm:[.1,2000], jitter_mm:[0,30], seed:[0,2147483647,true],
-  height_below_nose_mm:[0,600], slope:[-2,2], elevation_deg:[0,180], overdirection_deg:[-180,180],
+  height_below_nose_mm:[-600,600], slope:[-2,2], elevation_deg:[0,180], overdirection_deg:[-180,180],
   length_mm:[.1,2000], probability:[0,1], rod_diameter_mm:[4,150], pitch_mm:[0,100],
   time_s:[0,14400], washes:[0,1000,true], tau_set_s:[.01,1e7], max_setting:[0,1],
   wash_decay_cycles:[.01,1e6], springback_fraction:[0,.95], transition_mm:[0,100],
@@ -298,7 +298,7 @@ export function operationSummary(op) {
   if(!op || !own(OP_LABELS,op.type)) return '请选一个剪烫操作。';
   const area=regionSummary(op);let detail='';
   if(op.type==='dye')detail=`${op.color.toUpperCase()} · 强度 ${show((op.strength??1)*100)}%`;
-  if(op.type==='cut_plane') detail=op.guide?'沿指定引导平面修剪':`剪线基准 ${show(op.height_below_nose_mm)} mm`;
+  if(op.type==='cut_plane') detail=op.guide?'沿指定引导平面修剪':op.height_below_nose_mm===0?'剪线平鼻尖':`鼻尖${op.height_below_nose_mm<0?'上':'下'} ${show(Math.abs(op.height_below_nose_mm))} mm`;
   if(op.type==='cut_lifted') detail=op.guide?.type==='stationary'?'梳向固定引导点':`提拉 ${show(op.elevation_deg??90)}° · 偏移 ${show(op.overdirection_deg??0)}°`;
   if(op.type==='cut_length') detail=`沿发丝保留 ${show(op.length_mm)} mm`;
   if(op.type==='thin') detail=`抽取 ${show((op.probability??0)*100)}% 发丝 · 保留 ${show((op.keep_fraction_range?.[0]??0)*100)}～${show((op.keep_fraction_range?.[1]??0)*100)}% 长度`;

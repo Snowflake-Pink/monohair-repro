@@ -15,20 +15,22 @@ from .geometry import arclength, curvature_fields, edge_lengths as get_edge_leng
 from .model import load_asset
 from .operators import execute
 from .plan import validate_plan
-from .preview import snapshot, export_preview
+from .preview import snapshot, export_preview, preview_ids, motion_ids
 
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, progress=None):
+def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, point_limit=None,
+               progress=None, preview_ready=None):
     root = Path(root or Path.cwd()).resolve()
     config = Path(asset_config); config = config if config.is_absolute() else root / config
     out = Path(out_dir).resolve()
     if out.exists():
         raise FileExistsError(f"preserving existing output directory: {out}")
-    if isinstance(preview_strands, bool) or not isinstance(preview_strands, int) or not 1 <= preview_strands <= 12000:
+    if preview_strands is not None and (isinstance(preview_strands, bool) or
+            not isinstance(preview_strands, int) or not 1 <= preview_strands <= 12000):
         raise ValueError("preview_strands must be an integer in [1,12000]")
     plan_dir = Path(plan).resolve().parent if isinstance(plan, (str, Path)) else root
     plan = validate_plan(io.read_json(plan) if isinstance(plan, (str, Path)) else copy.deepcopy(plan))
@@ -52,21 +54,30 @@ def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, 
     began = time.perf_counter()
     try:
         original_lengths = state.lengths()
-        valid = np.array([i for i, q in enumerate(state.current) if len(q) >= 2])
-        ids = np.sort(np.random.default_rng(7).choice(valid, min(len(valid), preview_strands), replace=False))
-        stages = [snapshot(state, ids, "Original")]
-        for index, op in enumerate(plan["operations"]):
-            if progress: progress({"stage": op["id"], "progress": index / (len(plan["operations"]) + 2), "message": f"执行操作 {index+1}/{len(plan['operations'])}：{op['type']}"})
-            t0 = time.perf_counter()
-            report = execute(state, op, plan_dir, progress=(lambda p: progress({"stage": op["id"], "progress": (index + p) / (len(plan["operations"]) + 2), "message": "按原始发丝 ID 处理完整资产"})) if progress else None)
-            changed_ids = np.asarray(report.pop("changed_ids"), np.int64)
-            keep = state.lengths()
-            np.savez_compressed(out / f"step_{index+1:02d}.npz", strand_ids=np.arange(state.count, dtype=np.int64), keep_lengths_m=keep, changed_ids=changed_ids)
-            record = {"id": op["id"], "type": op["type"], "elapsed_seconds": time.perf_counter()-t0,
-                      "input_pose": op.get("pose", "current"), **report}
-            manifest["operations"].append(record)
-            io.save_json(out / "manifest.json", manifest)
-            stages.append(snapshot(state, ids, op["id"]))
+        ids = preview_ids(state, preview_strands)
+
+        def stages():
+            yield snapshot(state, ids, "Original", point_limit=point_limit)
+            for index, op in enumerate(plan["operations"]):
+                if progress: progress({"stage": op["id"], "progress": index / (len(plan["operations"]) + 2), "message": f"执行操作 {index+1}/{len(plan['operations'])}：{op['type']}"})
+                t0 = time.perf_counter()
+                report = execute(state, op, plan_dir, progress=(lambda p: progress({"stage": op["id"], "progress": (index + p) / (len(plan["operations"]) + 2), "message": "按原始发丝 ID 处理完整资产"})) if progress else None)
+                changed_ids = np.asarray(report.pop("changed_ids"), np.int64)
+                keep = state.lengths()
+                np.savez_compressed(out / f"step_{index+1:02d}.npz", strand_ids=np.arange(state.count, dtype=np.int64), keep_lengths_m=keep, changed_ids=changed_ids)
+                record = {"id": op["id"], "type": op["type"], "elapsed_seconds": time.perf_counter()-t0,
+                          "input_pose": op.get("pose", "current"), **report}
+                manifest["operations"].append(record)
+                io.save_json(out / "manifest.json", manifest)
+                stage = snapshot(state, ids, op["id"], point_limit=point_limit)
+                stage["affected"] = {key: report[key] for key in ("selected_strands", "changed_strands")}
+                if preview_strands is None:
+                    stage["motion_ids"] = motion_ids(changed_ids)
+                yield stage
+
+        export_preview(out, state, ids, stages(), all_strands=preview_strands is None)
+        if preview_ready is not None:
+            preview_ready(out)
         if progress: progress({"stage": "export", "progress": .78, "message": "导出完整发丝、静止形状和物理交接文件"})
         current, offsets = io.pack(state.current)
         rest, roff = io.pack(state.rest)
@@ -103,7 +114,6 @@ def apply_plan(asset_config, plan, out_dir, *, root=None, preview_strands=2500, 
                             region_labels=state.labels, shift_m=state.shift, bust_v=state.bust_v.astype("<f4"), bust_f=state.bust_f.astype("<u4"))
         np.savez_compressed(out / "length_map.npz", strand_ids=np.arange(state.count, dtype=np.int64),
                             original_lengths_m=original_lengths, keep_lengths_m=keep_lengths, region_labels=state.labels)
-        export_preview(out, state, ids, stages)
         for record in state.inputs.values():
             if io.digest(record["path"]) != record["sha256"]:
                 raise ValueError("original input changed during execution")

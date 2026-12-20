@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';
-import {FLAGS, Track, beatDetail, beats, cameraAt, curveTexture, formatTime, guides, lookAt, maskPixels, moment, mul, passAt, perspective,
+import {CURVES_PER_ROW, FLAGS, Track, beatDetail, beats, cameraAt, curveTexture, formatTime, guides, lookAt, maskPixels, moment, mul, passAt, perspective,
         project, props, rodCentre, shading, stage, staticState, stepStatus, strandTexture, viewOf} from '../../hair_ops/web/track-core.mjs';
 
 const C = {NEVER: 1e6, DROP: .55, COMB: [.15, 1], FINGERS: [.7, 1.05], CUT: [1.25, 1.95], RELEASE: 2.1, NEXT: 2.45, FAST: .34, STEP_INTRO: 2.6, SETTLE: 1.8,
@@ -30,7 +30,7 @@ test('arrays unpack from the container and curves decode with the encoder\'s wra
   assert.deepEqual([...await track.array('root')], [...roots]);
   assert.equal(track.has('post'), false); assert.deepEqual(track.shape('curve'), [2, 64, 3]);
   const {data, width, rows} = curveTexture(await track.array('curve'), roots, 2, 64, .001);
-  assert.equal(width, 1024); assert.equal(rows, 1);
+  assert.equal(width, CURVES_PER_ROW * 64); assert.equal(rows, 1);
   assert.ok(Math.abs(data[4] - 31) < 1e-4);                       // strand 0, sample 1: 1 + 30000 * .001
   assert.ok(Math.abs(data[8] - (1 - 5.536)) < 1e-4);              // sample 2 wrapped
   assert.ok(Math.abs(data[64 * 4 + 2] - (2 - .007)) < 1e-6);      // strand 1 sits in the next 64 texels of the row

@@ -14,12 +14,15 @@ export function headGeometry(arrays) {
   return geometry;
 }
 
-export function headMesh(arrays) {
+export function headMesh(arrays,onTextureReady) {
   const geometry=headGeometry(arrays);
   let material;
   if(arrays.bust_uv&&arrays.bust_texture_png) {
     const url=URL.createObjectURL(new Blob([arrays.bust_texture_png],{type:'image/png'}));
-    const texture=new THREE.TextureLoader().load(url,()=>URL.revokeObjectURL(url),undefined,()=>URL.revokeObjectURL(url));
+    const texture=new THREE.TextureLoader().load(url,()=>{
+      URL.revokeObjectURL(url);
+      onTextureReady?.();
+    },undefined,()=>URL.revokeObjectURL(url));
     texture.colorSpace=THREE.SRGBColorSpace;
     // The photographic atlas already contains illumination from capture.
     material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});

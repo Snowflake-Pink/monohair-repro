@@ -308,3 +308,27 @@ def test_many_plan_exports_do_not_hide_an_older_complete_result(diy_server):
     for index in range(105):
         (backend.output / f'_plan_{index}').mkdir()
     assert [item['id'] for item in backend.catalog()['history']] == ['full_result']
+
+
+def test_catalog_asset_ready_requires_both_geometry_files(tmp_path):
+    """Availability follows root-relative or absolute paths, not config-relative paths."""
+    hair = tmp_path / 'geometry' / 'source.hair'
+    hair.parent.mkdir()
+    hair.touch()
+    bust = tmp_path / 'geometry' / 'head.obj'
+    bust.touch()
+    for asset_id, bust_path in [('ready', str(bust)), ('missing', 'geometry/missing.obj')]:
+        folder = tmp_path / 'assets' / asset_id
+        folder.mkdir(parents=True)
+        (folder / 'asset.json').write_text(json.dumps({
+            'asset_id': asset_id, 'hair_path': 'geometry/source.hair', 'bust_path': bust_path,
+        }))
+    backend = implementation.Backend(tmp_path)
+    try:
+        catalog = backend.catalog()
+        assert catalog['asset_ready'] == {'ready': True, 'missing': False}
+        assert set(catalog) == {'assets', 'asset_names', 'asset_ready', 'presets', 'history', 'model_calls'}
+        hair.unlink()
+        assert backend.catalog()['asset_ready'] == {'ready': False, 'missing': False}
+    finally:
+        backend.close()

@@ -69,27 +69,32 @@ function groupTracks(tracks,maximum) {
   for(const group of groups)group.representative=group.slice().sort((a,b)=>a.radius-b.radius)[Math.floor((group.length-1)*.85)];
   return groups;
 }
-export function buildProcess(descriptor,arrays,plan,manifest={}) {
+export function buildProcess(descriptor,arrays,plan,manifest={},toolSamples=null) {
   if(descriptor.stages.length!==plan.operations.length+1)throw new Error('过程预览的操作步骤与方案不一致');
   const ids=arrays.strand_ids,count=ids.length;
-  const roots=[];
+  const pointLimit=descriptor.preview_points_per_strand??180;
+  const baseSamples=toolSamples?Array.from(toolSamples):Array.from(ids.keys());
+  const byId=toolSamples?new Map():null;
+  if(byId)ids.forEach((id,i)=>byId.set(id,i));
   const first=descriptor.stages[0],initial=arrays[first.current],firstOff=arrays[first.offsets];
-  for(let i=0;i<count;i++)roots.push(point(initial,firstOff[i]));
-  const center=[0,1,2].map(k=>roots.reduce((s,r)=>s+r[k],0)/Math.max(count,1));
+  const center=[0,1,2].map(k=>baseSamples.reduce((sum,i)=>sum+initial[firstOff[i]*3+k],0)/Math.max(baseSamples.length,1));
   let cursor=0;
   const operations=plan.operations.map((operation,index)=>{
     const from=descriptor.stages[index],to=descriptor.stages[index+1],fo=arrays[from.offsets],toff=arrays[to.offsets];
     const fromColors=stageColors(from,arrays,count),toColors=stageColors(to,arrays,count);
     const tracks=[];let vertexOffset=0;
-    for(let i=0;i<count;i++) {
+    const samples=byId&&to.motion_ids
+      ? new Set([...baseSamples,...to.motion_ids.filter(id=>byId.has(id)).map(id=>byId.get(id))])
+      : baseSamples;
+    for(const i of samples) {
       const beforeRaw=arrays[from.rest].subarray(fo[i]*3,fo[i+1]*3),afterRaw=arrays[to.rest].subarray(toff[i]*3,toff[i+1]*3);
       const beforeS=arc(beforeRaw),afterS=arc(afterRaw),length=beforeS.at(-1)||0,kept=afterS.at(-1)||0;
-      const n=Math.max(2,Math.min(180,Math.ceil(length/.0025)+1));
+      const n=Math.max(2,Math.min(180,pointLimit,Math.ceil(length/.0025)+1));
       const before=resample(beforeRaw,n),after=resample(afterRaw,n);
       let displacement=0;for(let j=0;j<before.length;j++)displacement=Math.max(displacement,Math.abs(before[j]-after[j]));
       const beforeColor=Array.from(fromColors.subarray(i*3,i*3+3)),afterColor=Array.from(toColors.subarray(i*3,i*3+3));
       const isPerm=operation.type==='perm',isDye=operation.type==='dye',changed=isDye?afterColor.some((x,k)=>Math.abs(x-beforeColor[k])>1e-7):isPerm?displacement>5e-6:length-kept>1e-6;
-      const root=roots[i],normal=arrays.root_normals?Array.from(arrays.root_normals.subarray(i*3,i*3+3)):unit([root[0]-center[0],root[1]-center[1],.03]);
+      const root=point(initial,firstOff[i]),normal=arrays.root_normals?Array.from(arrays.root_normals.subarray(i*3,i*3+3)):unit([root[0]-center[0],root[1]-center[1],.03]);
       const track={id:Number(ids[i]),sampleIndex:i,before,after,beforeColor,afterColor,n,offset:vertexOffset,length,kept,changed,root,normal,group:-1};
       vertexOffset+=n;
       if(changed) {
@@ -146,7 +151,7 @@ export function phaseAt(operation,local) {
     detail:`第 ${group+1} / ${operation.groups.length} 束 · 逐束保留本次计算的长度`,group,u};
 }
 function blendInto(destination,offset,a,b,t) {for(let i=0;i<a.length;i++)destination[offset+i]=mix(a[i],b[i],t);}
-export function sampleOperation(operation,local,positions,tails,colors,tailColors) {
+export function sampleOperation(operation,local,positions,tails,colors,tailColors,showTail) {
   const phase=phaseAt(operation,local),active=operation.groups[phase.group]?.representative;
   let tailCount=0;
   for(const track of operation.tracks) {
@@ -166,7 +171,7 @@ export function sampleOperation(operation,local,positions,tails,colors,tailColor
       if(u<.5)blendInto(positions,offset,track.before,track.liftBefore,smooth(u/.35));
       else blendInto(positions,offset,track.liftAfter,track.after,smooth((u-.65)/.30));
     } else positions.set(u<.5?track.before:track.after,offset);
-    if(!operation.isPerm && u>=.5 && tails) {
+    if(!operation.isPerm && u>=.5 && tails && (!showTail || showTail(track))) {
       const age=(local-operation.intro-(track.group+.5)*operation.interval)*.7;
       if(age>.75)continue;
       const pivot=track.cutPoint,spin=age*1.4,cs=Math.cos(spin),sn=Math.sin(spin);
