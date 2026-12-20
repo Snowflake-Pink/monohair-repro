@@ -47,7 +47,7 @@ export function launcherModel(catalog, demos) {
     })), samples: demos.map(d => {
       const canManual = ready(d.asset_id) && (d.kind === 'editor' || !!d.plan_id);
       return {
-        key: d.key, title: d.title, poster: d.poster, steps: d.steps, assetId: d.asset_id, kind: d.kind, trackId: d.track_id, planId: d.plan_id, canAuto: !!d.track_id, canManual, manualReason: canManual ? '' : !ready(d.asset_id) ? `本机没有 ${d.asset_id} 的头发数据，只能自动播放` : '这个样例没有可编辑方案', autoReason: d.track_id ? '' : '这个样例没有 3D 步骤数据'
+        key: d.key, title: d.title, poster: d.poster, steps: d.steps, assetId: d.asset_id, kind: d.kind, trackId: d.track_id, fullTrack: d.full_track === true, planId: d.plan_id, canAuto: !!d.track_id, canManual, manualReason: canManual ? '' : !ready(d.asset_id) ? `本机没有 ${d.asset_id} 的头发数据，只能自动播放` : '这个样例没有可编辑方案', autoReason: d.track_id ? '' : '这个样例没有 3D 步骤数据'
       };
     })
   };

@@ -333,6 +333,7 @@ class RestyleJobs:
         self.settings = local_settings() if settings is None else settings
         self.compute = shlex.split(os.environ.get("HAIR_COMPUTE_PREFIX", ""))
         self.lock = threading.RLock()
+        self.dense_lock = threading.Lock()
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="restyle")
         self.jobs, self.dirs, self.processes, self.cancelled = {}, {}, {}, set()
         if self.folder.is_dir():
@@ -489,7 +490,7 @@ class RestyleJobs:
                                          "planner": plan_job["planner"]})
             self.worker.submit(self._run, job_id, lambda: self._track(job_id, ["--restyle", str(render)]))
             return self.snapshot(job_id)
-        if isinstance(body, dict) and set(body) == {"asset_id", "plan"}:
+        if isinstance(body, dict) and {"asset_id", "plan"} <= set(body) <= {"asset_id", "plan", "full_density"}:
             config = self._asset(body["asset_id"], "头发")
             plan = validate_plan(copy.deepcopy(body["plan"]))
             if self.validate_browser:
@@ -498,7 +499,10 @@ class RestyleJobs:
                 raise ValueError("方案和头发不一致")
             if not any(op["type"].startswith("cut_") or op["type"] in ("thin", "perm") for op in plan["operations"]):
                 raise ValueError("方案里没有剪、打薄或烫的步骤，3D 演示只演这些步骤")
-            job_id = self._new("track", {"asset_id": body["asset_id"], "source": "editor"})
+            full_density = body.get("full_density", False)
+            if not isinstance(full_density, bool):
+                raise ValueError("full_density 必须为布尔值")
+            job_id = self._new("track", {"asset_id": body["asset_id"], "source": "editor", "full_density": full_density})
             io.save_json(self.folder / job_id / "plan.json", plan)
             self.worker.submit(self._run, job_id, lambda: self._track(job_id, ["--asset-config", str(config), "--plan",
                                                                                str(self.folder / job_id / "plan.json")]))
@@ -597,7 +601,7 @@ class RestyleJobs:
         self.update(job_id, message="生成 3D 步骤演示", progress=progress)
         out = self._dir(job_id)
         self._command(job_id, [sys.executable, "-m", "hair_ops.film.track", *source, "--out", str(out), "--root", str(self.root),
-                               "--strands", str(TRACK_STRANDS)])
+                               "--strands", str(0 if self._state(job_id).get("full_density") else TRACK_STRANDS)])
         if not (out / "track.json").is_file():
             raise RuntimeError("没有生成 3D 演示数据")
         self.update(job_id, track=True, message="3D 演示已生成")
@@ -730,6 +734,7 @@ class RestyleJobs:
                     card["steps"] = len(state["summary"]["steps"])
                 else:
                     card["steps"] = demo.get("steps")
+                card["full_track"] = bool(card["track_id"] and self._dense_dir(card["track_id"]))
                 cards.append(card)
             return sorted(cards, key=lambda c: (c["order"], c["title"]))
 
@@ -738,7 +743,37 @@ class RestyleJobs:
             own = [s for s in self.jobs.values() if not s.get("demo") and not s.get("demo_of")]      # demos have their own list
             items = sorted(own, key=lambda s: s.get("created_at", ""), reverse=True)[:60]
             return [{k: s.get(k) for k in ("id", "kind", "status", "message", "asset_id", "target_id", "planner", "model", "quality",
-                                            "plan_job", "source", "created_at", "video", "track")} for s in items]
+                                            "plan_job", "source", "created_at", "video", "track", "full_density")} for s in items]
+
+    def _dense_dir(self, job_id):
+        folder = self.root / "runs/demo-density" / job_id
+        if all((folder / name).is_file() for name in ("track.json", "track.bin")):
+            return folder
+        return None
+
+    def prepare_dense_demo(self, body):
+        if not isinstance(body, dict) or set(body) != {"track_id"} or not isinstance(body["track_id"], str):
+            raise ValueError("请选择内置演示")
+        card = next((card for card in self.demos() if card["track_id"] == body["track_id"]), None)
+        if card is None:
+            raise ValueError("请选择内置演示")
+        if not card["full_track"]:
+            from .film.demo_density import build_demo
+            specs = io.read_json(CODE_ROOT / "examples/restyle_demos.json")["demos"]
+            spec = next((item for item in specs if item["key"] == card["key"]), None)
+            if spec is None:
+                raise ValueError("本机没有该样例的生成配置")
+            with self.dense_lock:
+                if not self._dense_dir(card["track_id"]):
+                    build_demo(self.root, spec)
+        return {"full_track": bool(self._dense_dir(card["track_id"]))}
+
+    def dense_artifact(self, job_id, name):
+        state = self._state(job_id)
+        folder = self._dense_dir(job_id) if state.get("builtin") else None
+        if folder is None or name not in ("track.json", "track.bin", "bust.jpg") or not (folder / name).is_file():
+            raise FileNotFoundError(name)
+        return folder / name
 
     def artifact(self, job_id, name):
         state = self._state(job_id)

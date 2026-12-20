@@ -18,6 +18,7 @@ export class DemoMode {
     this.host = host;
     this._active = false;
     this.position = 0;
+    this.density = 50;
     this.style = 'manual';
     this.samples = [];
     this.generation = 0;
@@ -35,6 +36,15 @@ export class DemoMode {
       if (this.usingTrack)
         this.updatePlay();
     };
+    this.densityInput = el('input', {
+      id: 'demo-density', className: 'studio-range', type: 'range', min: 0, max: 100, value: this.density
+    });
+    this.densityValue = el('output', {htmlFor: 'demo-density'});
+    this.densityCount = el('span', {className: 'demo-density-count'});
+    this.densityControl = el('div', {className: 'demo-density'},
+      el('label', {htmlFor: 'demo-density', textContent: '发丝显示'}),
+      this.densityInput, this.densityValue, this.densityCount);
+    this.densityInput.addEventListener('input', () => this.setDensity(this.densityInput.valueAsNumber));
     this.launcher = el('dialog', {
       id: 'demo-launcher'
     });
@@ -301,6 +311,23 @@ export class DemoMode {
         this.renderLauncher();
     }
   }
+  setDensity(percent) {
+    this.density = percent;
+    this.host.setHairDensity?.(percent);
+    this.track.player?.setDensity(percent);
+    this.updateDensity();
+  }
+  updateDensity() {
+    const percent = `${this.density}%`;
+    this.densityInput.value = this.density;
+    this.densityInput.setAttribute('aria-valuetext', percent);
+    this.densityValue.value = percent;
+    const stats = this.usingTrack ? this.track.player?.densityStats() : this.host.hairDensityStats?.();
+    const format = value => value.toLocaleString('zh-CN');
+    this.densityCount.textContent = stats ? `${format(stats.visible)} / ${format(stats.total)} 根` : '';
+    this.densityCount.title = stats && stats.visible < Math.round(stats.total * this.density / 100)
+      ? `当前演示数据最多提供 ${format(stats.available)} 根可显示发丝` : '';
+  }
   async start({ source, style }) {
     return this.task(async (check) => {
       await this.models();
@@ -330,7 +357,10 @@ export class DemoMode {
         check();
         this.host.diy.resetConfirmations();
       }
+      if (!this._active)
+        this.workbenchDensity = this.host.getHairDensity?.();
       this._active = true;
+      this.setDensity(this.density);
       this.host.closeDrawer();
       this.closeLauncher();
       await this.enterStyle(style, 0, check);
@@ -395,7 +425,7 @@ export class DemoMode {
       const planIndex = this.adopted && !this.usingTrack ? index : null;
       h.armTool(false);
       h.player()?.pause();
-      await this.track.open(this.sample);
+      await this.track.open(this.sample, this.density);
       check();
       this.sampleSteps = this.track.m.steps;
       this.usingTrack = true;
@@ -499,7 +529,7 @@ export class DemoMode {
     }
     h.armTool(false);
     h.player()?.pause();
-    await this.track.open({ trackId: jobId });
+    await this.track.open({ trackId: jobId }, this.density);
     check();
     this.usingTrack = true;
     this.trackKind = 'plan';
@@ -518,7 +548,7 @@ export class DemoMode {
       return this.handTracks.get(key);
     const { jobs } = await h.request('/api/restyle/jobs');
     for (const job of jobs || []) {
-      if (job.kind !== 'track' || job.source !== 'editor' || job.status !== 'completed' || !job.track || job.asset_id !== plan.asset_id)
+      if (job.kind !== 'track' || job.source !== 'editor' || !job.full_density || job.status !== 'completed' || !job.track || job.asset_id !== plan.asset_id)
         continue;
       const saved = await h.request(`/restyle/${encodeURIComponent(job.id)}/plan.json`).catch(() => null);
       if (saved && planFingerprint(saved) === key) {
@@ -530,7 +560,7 @@ export class DemoMode {
     this.progressNote = '正在生成 3D 手部演示，约 20–40 秒…';
     this.render();
     let job = await h.request('/api/restyle/tracks', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ asset_id: plan.asset_id, plan })
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ asset_id: plan.asset_id, plan, full_density: true })
     });
     while (['queued', 'running'].includes(job.status)) {
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -634,6 +664,9 @@ export class DemoMode {
     this.generation++;
     this._active = false;
     this.closeTrack();
+    if (this.workbenchDensity != null)
+      this.host.setHairDensity?.(this.workbenchDensity);
+    this.workbenchDensity = null;
     this.notice = '';
     this.progressNote = '';
     this.host.armTool(false);
@@ -679,6 +712,7 @@ export class DemoMode {
     if (!this.active)
       return;
     const focused = this.bar.contains(document.activeElement);
+    const densityFocused = document.activeElement === this.densityInput;
     this.bar.hidden = false;
     document.body.classList.add('demo-active');
     document.body.classList.toggle('demo-manual', this.style === 'manual');
@@ -771,7 +805,8 @@ export class DemoMode {
       className: 'lg-lens-canvas'
     }), controls, el('div', {
       className: 'demo-bar-navigation'
-    }, steps, extras), hint);
+    }, steps, extras), this.densityControl, hint);
+    this.updateDensity();
     steps.scrollLeft = scroll;
     const current = steps.querySelector('[aria-current="step"]');
     if (current) {
@@ -780,7 +815,9 @@ export class DemoMode {
       else if (current.offsetLeft + current.offsetWidth > steps.scrollLeft + steps.clientWidth)
         steps.scrollLeft = current.offsetLeft + current.offsetWidth - steps.clientWidth;
     }
-    if (focused && !this.launcher.open)
+    if (densityFocused && !this.launcher.open)
+      this.densityInput.focus({preventScroll: true});
+    else if (focused && !this.launcher.open)
       this.bar.focus({
         preventScroll: true
       });

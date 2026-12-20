@@ -74,7 +74,9 @@ test('render keeps identical first-row slots across manual, process and sample p
  try {
   const d=workbench(),m=mode({diy:d,isBusy:()=>false,toolState:()=>({available:true,name:'剪刀'}),player:()=>({playing:false})});
   m._active=true;m.position=0;m.bar=new Node();m.capability=()=>({canManual:true,canAuto:true});m.render=DemoMode.prototype.render;
-  m.track={m:{target:true},beats:[{title:'总览',start:0}],player:{playing:true}};
+  m.density=50;m.densityInput=new Node();m.densityValue=new Node();m.densityCount=new Node();
+  m.densityControl=new Node();m.densityControl.className='demo-density';
+  m.track={m:{target:true},beats:[{title:'总览',start:0}],player:{playing:true,densityStats:()=>null}};
   const layouts=[];
   // second row: nothing when cutting by hand; the workbench-animation / hand-playback switch for a plan in auto;
   // the sample's own playback buttons (剪前/过程/剪后/目标/跟随镜头), plus the switch when the track is the plan's own.
@@ -84,6 +86,8 @@ test('render keeps identical first-row slots across manual, process and sample p
    layouts.push(row.children.map(n=>['demo-tool','demo-play'].includes(n.id)?'transport-slot':n.id));
    assert.equal(m.bar.querySelector('.demo-bar-navigation').children[0].id,'demo-steps');
    assert.equal(m.bar.querySelector('.demo-track-controls').children.length,extras);
+   assert.equal(m.bar.querySelector('.demo-density'),m.densityControl);
+   assert.equal(m.densityValue.value,'50%');
   }
   assert.deepEqual(layouts[0],['demo-title','demo-style-manual','demo-style-auto','demo-prev','demo-next','transport-slot','demo-switch','demo-exit']);
   for(const layout of layouts.slice(1))assert.deepEqual(layout,layouts[0]);

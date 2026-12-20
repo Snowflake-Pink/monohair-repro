@@ -12,6 +12,8 @@ def post(handler, path, body):
         handler.response(202, jobs.create_plan(body)); return True
     if path == PREFIX + '/films':
         handler.response(202, jobs.create_film(body)); return True
+    if path == PREFIX + '/demo-density':
+        handler.response(200, jobs.prepare_dense_demo(body)); return True
     if path == PREFIX + '/tracks':
         handler.response(202, jobs.create_track(body)); return True
     match = re.fullmatch(PREFIX + '/jobs/' + JOB + '/cancel', path)
@@ -33,6 +35,9 @@ def get(handler, path):
     match = re.fullmatch(PREFIX + '/jobs/' + JOB, path)
     if match:
         handler.response(200, jobs.snapshot(match[1])); return True
+    match = re.fullmatch('/restyle/' + JOB + r'/dense/(track\.json|track\.bin|bust\.jpg)', path)
+    if match:
+        send(handler, jobs.dense_artifact(match[1], match[2])); return True
     match = re.fullmatch('/restyle/' + JOB + r'/([A-Za-z0-9_.-]{1,64})', path)
     if match:
         send(handler, jobs.artifact(match[1], match[2])); return True

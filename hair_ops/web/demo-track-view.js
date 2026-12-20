@@ -86,7 +86,7 @@ export class DemoTrackView {
   get player() {
     return this._player;
   }
-  async open(sample) {
+  async open(sample, density = 50) {
     this.lockWorkbench();
     this.stage.hidden = false;
     document.body.classList.add('demo-track-active');
@@ -100,7 +100,16 @@ export class DemoTrackView {
       this._player ||= new TrackPlayer(this.canvas, {
         onFrame: state => this.frame(state)
       });
-      const m = await this.player.load(`/restyle/${encodeURIComponent(sample.trackId)}/`, (text, value) => {
+      if (sample.key && sample.canManual && !sample.fullTrack) {
+        this.progress.textContent = '首次准备完整发丝数据，生成后可直接回放…';
+        const ready = await this.request('/api/restyle/demo-density', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({track_id: sample.trackId})
+        }).catch(() => null);
+        sample.fullTrack = ready?.full_track === true;
+      }
+      this.player.setDensity(density);
+      const m = await this.player.load(`/restyle/${encodeURIComponent(sample.trackId)}/${sample.fullTrack ? 'dense/' : ''}`, (text, value) => {
         this.progress.textContent = `${text} ${Math.round(value * 100)}%`;
       });
       this.m = m;

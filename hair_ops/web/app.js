@@ -1455,7 +1455,13 @@ requestAnimationFrame(() => {
 // Demo initialization follows reconstruction initialization so URL rehearsals can dismiss it.
 demo = new DemoMode({
   catalog: () => catalog, diy, request: json, validateRemote,
-  isBusy: () => busy, getMode: () => mode, setMode, view, setStage,
+  isBusy: () => busy, getMode: () => mode, setMode, view, setStage, setHairDensity,
+  getHairDensity: () => hairDensity,
+  hairDensityStats: () => {
+    const d = (mode === 'edit' ? sourceData : loaded)?.descriptor;
+    return d && {total: d.total_strands, available: d.displayed_strands,
+                 visible: Math.min(d.displayed_strands, strandsForDensity(d.total_strands, hairDensity))};
+  },
   stageCount: () => loaded?.descriptor.stages.length ?? 0, player: () => player, loaded: () => loaded,
   waitForSource: async () => {
     if (sourceData?.descriptor.asset_id !== diy.activeAsset)
